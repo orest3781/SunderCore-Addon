@@ -1,6 +1,8 @@
 # The account and character saves share a filename with the addon.
 SunderCore.lua
 !/SunderCore/SunderCore.lua
+SundercoreGold.lua
+TradeSkillMaster.lua
 [Ss]aved[Vv]ariables/
 WTF/
 Screenshots/

@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Sundercore Gold
+## Notes: TSM stock, resale, stack profit, watchlist and crafting checks. Type /sgold for help.
+## Version: 1.1.0
+## Dependencies: TradeSkillMaster
+## SavedVariables: SundercoreGoldDB, SundercoreGoldWatchDB
+
+Catalog.lua
+Market.lua
+Check.lua
+Deals.lua
+Watch.lua
+Craft.lua
+Account.lua

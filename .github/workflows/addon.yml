@@ -29,11 +29,15 @@ jobs:
             "$lua" -v
             "$lua" tests/addon.lua
             "$lua" tests/addon_atlas.lua
+            for scenario in GoldSetup/*_scenarios.lua; do
+              "$lua" "$scenario"
+            done
           done
       - name: Test the installer layout and build the ZIP
         run: |
           python3 -m unittest discover -s tests -v
           python3 scripts/package.py
+          python3 scripts/package_gold.py
           cd dist
           sha256sum -c *.sha256
 

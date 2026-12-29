@@ -1,5 +1,19 @@
 # Release history
 
+## gold-v1.1.0
+
+**Sundercore Gold** is the optional Auction House companion for WoW Forever. The journal stays at 1.9.0 and installs independently.
+
+- See held and listed items separately for you and your alts with `/sgold plan` and `/sgold stock 2592`. Other markets are labeled and excluded.
+- Run `/sgold deals ready` for Shopping candidates or `/sgold deals` to see the limits and reasons for skipped items.
+- Check total cost, fees, lost deposits, profit and remaining demand with `/sgold check 2772 20 1g60s`.
+- Shift-click a link after `/sgold watch` to track days watched by suffix. Prices and stock cover the base item.
+- Open your profession and run `/sgold craft 2997 5` to compare raw materials and five crafts after fees. Purchased reagents can use manual costs.
+
+**Install** — Requires TradeSkillMaster and Python 3.10+. Back up TSM and your saves first. Setup adds a script to TSM's loader and Gold switches your characters to a shared profile at login. Extract **SundercoreGold-1.1.0.zip** into `_forever_/Interface/` with WoW closed and [follow the setup and restore guide](https://github.com/orest3781/SunderCore-Addon/blob/gold-v1.1.0/GoldSetup/README.md). Use `/sgold restore` before disabling the addon.
+
+Market data can be stale. Verify the current auction before trading. Tested with offline simulations and TSM 4.15.15. Live in-game behavior is unverified.
+
 ## v1.9.0
 
 - Type `/sundercore farms here` or `/sundercore here` for starter farms in your current zone. See the target, materials, suggested level and Skinning requirement. The optional Farms addon adds your saved spots.
