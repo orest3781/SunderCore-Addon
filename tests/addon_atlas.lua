@@ -101,6 +101,7 @@ do
     for _, bad in ipairs({"0","11","-1","1.5","10 now"}) do
         assert(command("recent "..bad):find("individual entries"))
     end
+    assert(command("recent 11"):find("find level 42.*find run Uldaman"))
     rows[6]={kind="zone",zone="Thunder Bluff"}
     assert(command("recent"):find("+2 stops",1,true))
     rows[7]={kind="zone",zone="Shadowfang Keep",seconds=2279,
@@ -113,6 +114,49 @@ do
     assert(#rows==7 and rows[1].level==42 and original[1].kind=="start")
     player.journal = original
 end
+do
+    local original, previousDate = player.journal, date
+    local rows = {
+        {kind="level",level=42,zone="Stranglethorn Vale",at=100},
+        {kind="zone",zone="Uldaman",seconds=40,run={entered=200,left=240,groupSize=2}},
+        {kind="zone",zone="Uldaman",seconds=5163,run={entered=300,left=7277,groupSize=5,
+            bosses={{name="Ironaya",won=false},{name="Archaedas",won=true}}}},
+        {kind="zone",zone="Uldaman",seconds=30,run={entered=8000,left=8040,
+            bosses={{name="Ironaya",won=false}}}},
+        {kind="zone",zone="Uldaman",seconds=90,run={entered=9000}},
+        {kind="zone",zone="Uldaman",level=42}, -- Ordinary map sighting, not a visit.
+        {kind="level",level=43,zone="Tanaris",at=9200},
+    }
+    for i = #rows + 1, 500 do rows[i] = {kind="zone",zone="Stop "..i,level=43} end
+    player.journal = rows
+    date = function(_, at) return "Date " .. at end
+    assert(command("help"):find("/sundercore find level") and command("help"):find("/sundercore find run"))
+    assert(not command("recent 10"):find("Uldaman"))
+    assert(command("   FIND  Level  42  "):find("Date 100 · Reached level 42 · Stranglethorn Vale"))
+    assert(command("find level"):find("Date 9200 · Reached level 43 · Tanaris"))
+    assert(command("find level 41"):find("No matching level"))
+    for _, bad in ipairs({"0", "42.5", "-1", "42 now"}) do
+        assert(command("find level "..bad):find("find level 42"))
+    end
+    local visits = command("find RUN ULda")
+    assert(select(2,visits:gsub("\n","")) == 2 and not visits:find("Date 200"))
+    assert(visits:match("^[^\n]+"):find("Date 9000 · Uldaman · Exit not recorded · 1m 30s inside$"))
+    assert(visits:find("Date 8000 · Uldaman · 0m 40s elapsed · 0m 30s inside · Ironaya attempted"))
+    assert(visits:find("Date 300 · Uldaman · 1h 56m 17s elapsed · 1h 26m 03s inside · Archaedas defeated · Peak group 5"))
+    assert(not rows[5].run.left and rows[5].seconds == 90 and #rows == 500)
+    assert(command("find run"):find("find run Shadowfang"))
+    for _, query in ipairs({"[", ".*", "Uldaman [", "Stop"}) do
+        assert(command("find run "..query):find("No matching run"))
+    end
+    rows[500] = {kind="zone",zone="Uldaman Annex",run={}}
+    assert(command("find run Ulda"):find("Multiple matches"))
+    assert(command("find run uldaman")==visits)
+    assert(command("find run Uldaman    Annex"):find("Time inside unknown"))
+    rows[500].zone = "|Hplayer:Hidden|h"
+    assert(command("find run Hidden"):find("No matching run"))
+    date, player.journal = previousDate, original
+    assert(command("find level"):find("No matching level") and command("find run Ulda"):find("No matching run"))
+end
 assert(command("  STATUS  ") == status)
 assert(status:find("Rowan Tester") and status:find("level 41") and status:find("Journal 1/500"))
 assert(status:find("Atlas on") and status:find("1/8192") and status:find("Farms unavailable"))
@@ -121,6 +165,39 @@ assert(command("legacy"):find("No progress recorded"))
 assert(command("help"):find("/sundercore farms") and command("help"):find("/scfarms"))
 assert(command("typo") == command("help"))
 assert(command("atlas"):find("recording on") and last() == first)
+
+-- Here reads the zone at command time, even with no optional Farms addon.
+-- Leave the player's recorded position in Stranglethorn for these checks.
+do
+    local oldZone, oldID, realZone = zone, id, GetRealZoneText
+    zone, id = "The Barrens", 1413
+    local guides = command("  FaRmS   HERE  ")
+    assert(guides == command("here") and guides:find("The Barrens"))
+    assert(guides:find("Linen Cloth") and guides:find("Thorn Hill") and guides:find("Razormane Thornweaver"))
+    assert(guides:find("Light Leather") and guides:find("Skinning") and guides:find("Sunscale Scytheclaw"))
+    assert(not guides:find("Heavy Leather") and not guides:find("Farms unavailable"))
+    level = 13
+    local beginner = command("here")
+    assert(beginner:find("Linen Cloth") and beginner:find("For later · Suggested 20+",1,true))
+    level = 41
+    zone, id = "Un’Goro Crater", 1449
+    assert(command("here"):find("Rugged Leather") and command("here"):find("Thick Leather"))
+    zone, id = "The Barrens", 1413
+    assert(command("help"):find("farms here"))
+    -- The portal and a border crossing can both leave the previous map readable.
+    mode = "instance"
+    local dungeon = command("here")
+    assert(not dungeon:find("Light Leather") and not dungeon:find("Linen Cloth"))
+    mode = "foot"
+    GetRealZoneText = function() return "Thunder Bluff" end
+    local city = command("here")
+    assert(city:find("Thunder Bluff") and city:find("No field guides") and not city:find("Linen Cloth"))
+    GetRealZoneText = realZone
+    zone, id = secret, secret
+    assert(command("farms here"):find("Zone unavailable"))
+    zone, id = oldZone, oldID
+    assert(player.zone == oldZone and player.mapID == oldID and #player.journal == 1 and last() == first)
+end
 
 -- SunderCore Farms can load later. Looking up status
 -- must never invoke the handler or change a visit.
@@ -138,6 +215,40 @@ command("  FaRmS   start Eastwind Shore  ")
 command("farm price 123 1g25s")
 assert(#requests == 3 and requests[1] == "" and requests[2] == "start Eastwind Shore")
 assert(requests[3] == "price 123 1g25s" and ForeverFarmScout.db.active.paused)
+do
+    local farms = ForeverFarmScout.db
+    local here = {zone=zone, mapID=id}
+    local away = {zone="The Barrens", mapID=1413}
+    farms.spots = {
+        a={id="a",name="Renamed clearing",location=here},
+        b={id="b",name="Faraway camp",location=away},
+        c={id="c",name="Paused route",location=here},
+        d={id="d",name="Excluded trail",location=here},
+    }
+    farms.sessions = {
+        {id="1",spotID="a",name="Old clearing",location=here,endedAt=500},
+        {id="2",spotID="a",name="Old clearing",location=here,endedAt=1000},
+        {id="3",spotID="b",name="Faraway camp",location=away,endedAt=1500},
+        {id="4",spotID="d",name="Excluded trail",location=here,endedAt=2000,excluded=true},
+    }
+    local active = {id="5",spotID="c",name="Paused route",location=here,paused=true,seconds=11}
+    farms.active = active
+    ForeverFarmScout.Recommendations = {Skinning=function() return false end}
+    local result = command("farms here")
+    assert(result:find("Heavy Leather") and select(2, result:gsub("Renamed clearing","")) == 1)
+    assert(not result:find("Old clearing") and not result:find("Faraway camp") and not result:find("Paused route"))
+    assert(not result:find("Excluded trail") and result:find("Skinning required · Missing"))
+    assert(#farms.sessions == 4 and farms.sessions[1].name == "Old clearing" and farms.sessions[3].id == "3")
+    for i = 6, 10 do
+        local key = "spot-"..i
+        farms.spots[key] = {id=key,name="Spot "..i,location=here}
+        farms.sessions[#farms.sessions+1] = {id=tostring(i),spotID=key,location=here,endedAt=i*500}
+    end
+    local bounded = command("here")
+    assert(bounded:find("Spot 10.*Spot 6") and not bounded:find("Renamed clearing"))
+    assert(bounded:find("1 more saved spot · /scfarms history"))
+    assert(#requests == 3 and farms.active == active and active.paused and active.seconds == 11)
+end
 ForeverFarmScout, SlashCmdList.FOREVERFARMSCOUT = nil, nil
 advance()
 assert(last() == first)

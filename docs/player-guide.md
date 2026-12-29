@@ -12,9 +12,23 @@
 
 ### Where did I level up?
 
-In version 1.8.0, type `/sundercore recent` to read the last three highlights for this character in your own chat window. Consecutive zone changes share a line so a flight can leave room for a level or equip. A fresh character can have just a starting location. Dungeon visits show recorded time inside and any recorded boss wins. Deaths belong to your character. An unfinished report can change.
+Type `/sundercore find level` for your latest ding, or `/sundercore find level 42` for a specific one. Search covers the most recent 500 journal entries for the logged-in character.
+
+For a quick recap, type `/sundercore recent`. Consecutive zone changes share a line so a flight can leave room for a level or equip. A fresh character can have just a starting location. Dungeon visits show recorded time inside and any recorded boss wins. Deaths belong to your character. An unfinished report can change.
 
 Use `/sundercore recent 10` to see up to ten individual entries, including each zone. You can choose any number from 1 through 10. Both commands read the journal in memory and work without a reload or companion.
+
+### How long did that dungeon take?
+
+Use `/sundercore find run Shadowfang` to see up to three visits. A partial name works when it matches one dungeon. If several match, use the full name. Time inside excludes breaks outside the portal. Elapsed time runs from recorded entry to exit. An active run or a missing exit can leave that total unknown.
+
+### What can I farm here?
+
+Type `/sundercore farms here` or `/sundercore here`. The starter catalog covers ten camps across eight zones. It uses English zone names. Check your skill rank on the corpse for Skinning. A zone with no listed guides may still have farms. When the optional Farms addon is active, you can also see up to five recent distinct spots from your included visits. Use `/scfarms history` for the rest.
+
+The [field guide](https://www.sundercore.com/#farms) starts with the selected character’s saved zone. In-game chat checks your current location immediately.
+
+The starter observations come from [Efficient Games / EG Link contributors](https://efficient.games/wowf) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). SunderCore selected the targets, shortened the descriptions and suggests two levels above the highest observed enemy level. Neither drops nor safety are guaranteed.
 
 ### Stop or resume a trail
 

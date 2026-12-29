@@ -13,7 +13,7 @@ Recording starts at login. The addon works on its own and uploads nothing. A sep
 
 ## Install
 
-1. Download **SunderCore-1.8.0.zip** from [Releases](https://github.com/orest3781/SunderCore-Addon/releases/latest). Choose the addon ZIP under **Assets**. GitHub’s source archives include the development project.
+1. Download **SunderCore-1.9.0.zip** from [Releases](https://github.com/orest3781/SunderCore-Addon/releases/latest). Choose the addon ZIP under **Assets**. GitHub’s source archives include the development project.
 2. Close WoW and extract the ZIP into `_forever_/Interface/AddOns/`. The file path should end in `AddOns/SunderCore/SunderCore.toc`.
 3. Enable **SunderCore** on the character selection screen, enter the world and type `/sundercore` in chat.
 
@@ -32,6 +32,9 @@ Walk outdoors for a few seconds, then type `/scatlas` to check the counter. Use 
 | `/sundercore` | Check your level, journal size, Atlas count and Farms status. |
 | `/sundercore recent` | Read up to three highlights in your own chat window, with consecutive travel grouped together. |
 | `/sundercore recent 10` | Read the last ten individual records. Choose a number from 1 to 10. |
+| `/sundercore find level 42` | Find the date and zone of a level in the saved journal. Omit 42 for your last ding. |
+| `/sundercore find run Uldaman` | Find up to three recent visits, including time inside and elapsed time when available. |
+| `/sundercore farms here` or `/sundercore here` | List starter guides in your current zone, plus recorded spots when SunderCore Farms is enabled. |
 | `/sundercore help` | List the commands in game. |
 | `/scatlas` | Check travel recording for this character. |
 | `/scatlas off` · `/scatlas on` | Stop or resume Atlas. Past observations stay saved and the journal keeps running. |

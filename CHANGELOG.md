@@ -1,5 +1,16 @@
 # Release history
 
+## v1.9.0
+
+- Type `/sundercore farms here` or `/sundercore here` for starter farms in your current zone. See the target, materials, suggested level and Skinning requirement. The optional Farms addon adds your saved spots.
+- Search up to 500 saved entries with `/sundercore find level 42`. Leave off the number to see your last level.
+- Use `/sundercore find run Uldaman` for the last three matching visits. The results separate elapsed time from time inside and flag missing exits.
+- These commands read existing records locally. Save formats and recording settings are unchanged.
+
+**Install** — Back up your saves, close WoW and extract **SunderCore-1.9.0.zip** into `_forever_/Interface/AddOns/`. Enable SunderCore and type `/sundercore help` in chat.
+
+[Player guide](https://github.com/orest3781/SunderCore-Addon/blob/v1.9.0/docs/player-guide.md) · [Report a problem](https://github.com/orest3781/SunderCore-Addon/issues/new/choose)
+
 ## v1.8.0
 
 - Read up to three highlights in your own chat window with `/sundercore recent`. Consecutive travel shares one line.

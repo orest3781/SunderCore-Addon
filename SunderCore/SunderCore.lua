@@ -815,6 +815,87 @@ local function farmStatus()
     return db.active.paused and "paused" or "recording"
 end
 
+-- Starter observations from Efficient Games / EG Link contributors, CC BY 4.0.
+-- https://efficient.games/wowf · https://creativecommons.org/licenses/by/4.0/
+-- Selected and condensed for chat. Suggested level = highest observed level + 2.
+-- Keep the small offline list available even without the optional recorder.
+local farmLeads = {
+    {"The Barrens", "Thorn Hill", "Razormane Thornweaver", 13, "Linen Cloth"},
+    {"Silverpine Forest", "Fenris Isle", "Rot Hide Brute", 19, "Wool Cloth"},
+    {"The Barrens", "", "Sunscale Scytheclaw", 20, "Light Leather", "Skinning"},
+    {"Thousand Needles", "Splithoof Crag", "Galak Windchaser", 27, "Silk Cloth + Wool Cloth"},
+    {"Stranglethorn Vale", "Bal'lal Ruins", "Young Lashtail Raptor", 35, "Heavy Leather", "Skinning"},
+    {"Badlands", "Agmond's End", "Rock Elemental", 42, "Elemental Earth"},
+    {"Tanaris", "Zalashji's Den", "Steeljaw Snapper", 45, "Thick Leather + Turtle Scale", "Skinning"},
+    {"Tanaris", "Dunemaul Compound", "Dunemaul Brute", 50, "Mageweave Cloth"},
+    {"Un'Goro Crater", "Ironstone Plateau", "Un'Goro Gorilla", 53, "Rugged Leather + Thick Leather", "Skinning"},
+    {"Silithus", "", "Sand Skitterer", 58, "Ironweb Spider Silk"},
+}
+
+local function farmsHere()
+    -- Ask the client at command time. The saved character and outdoor map
+    -- can both be a zone behind while crossing borders or taking a portal.
+    local inside = read(IsInInstance)
+    local zone
+    if inside then
+        zone = reportName(read(instance))
+    else
+        zone = reportName(read(GetRealZoneText)) or reportName(read(GetZoneText))
+        if not zone and inside == false and not staleMapID then zone = reportName(zoneMap()) end
+    end
+    if not zone or zone == "Unknown zone" then
+        return print("SunderCore Farms • Zone unavailable. Try again after loading.")
+    end
+    local function key(text)
+        return text:lower():gsub("’", "'"):gsub("^the ", "")
+    end
+    local where = key(zone)
+    local level = positiveInteger(read(UnitLevel, "player"))
+    local scout = _G.ForeverFarmScout
+    local db = type(scout) == "table" and scout.db
+    local count = 0
+    print("SunderCore Farms • " .. zone)
+    for _, lead in ipairs(farmLeads) do
+        if not inside and key(lead[1]) == where then
+            local parts = {lead[5], lead[3]}
+            if lead[2] ~= "" then parts[#parts + 1] = lead[2] end
+            local later = level and level < lead[4]
+            parts[#parts + 1] = (later and "For later · Suggested " or "Suggested ") .. lead[4] .. "+"
+            if lead[6] then
+                local skin = type(scout) == "table" and scout.Recommendations
+                local hasSkill = read(type(skin) == "table" and skin.Skinning)
+                parts[#parts + 1] = lead[6] .. " required" .. (hasSkill == false and " · Missing" or " · Check rank")
+            end
+            print("  " .. table.concat(parts, " · "))
+            count = count + 1
+        end
+    end
+    if count == 0 then print("  No field guides for this zone yet.") end
+
+    -- The optional Farms DB belongs to the logged-in character. Read only
+    -- completed visits, newest first, respecting renames and exclusions.
+    if type(db) ~= "table" or type(db.sessions) ~= "table" then return end
+    local shown, total = {}, 0
+    for i = #db.sessions, 1, -1 do
+        local visit = db.sessions[i]
+        local location = type(visit) == "table" and visit.location
+        local name = type(location) == "table" and reportName(location.zone)
+        if name and key(name) == where and not visit.excluded then
+            local spot = type(db.spots) == "table" and db.spots[visit.spotID]
+            local label = reportName(type(spot) == "table" and spot.name) or reportName(visit.name)
+            local id = visit.spotID or label
+            if label and not shown[id] then
+                shown[id], total = true, total + 1
+                if total <= 5 then print("  Your spot · " .. label) end
+            end
+        end
+    end
+    if total > 5 then
+        local noun = total == 6 and "spot" or "spots"
+        print("  " .. (total - 5) .. " more saved " .. noun .. " · /scfarms history")
+    end
+end
+
 local function legacySummary()
     local data = active and current and current.legacy
     local parts = {}
@@ -833,6 +914,89 @@ local function legacySummary()
     print("SunderCore Legacy • " .. (#parts > 0 and table.concat(parts, " · ") or "No progress recorded yet."))
 end
 
+local function journalDate(at)
+    return at and read(date, "%b %d %Y %H:%M", at) or "Date unknown"
+end
+
+-- The entry already groups returns through the portal. The recorded exit
+-- gives wall time, while the inside counter skips breaks and corpse runs.
+local function foundRun(entry)
+    local function duration(seconds)
+        local hours = math.floor(seconds / 3600)
+        return (hours > 0 and hours .. "h " or "")
+            .. string.format("%dm %02ds", math.floor(seconds / 60) % 60, seconds % 60)
+    end
+    local run = entry.run
+    local entered = run.entered or entry.at
+    local parts = {journalDate(entered), entry.zone}
+    local seconds = entry.seconds
+    if entry == report and insideSince then
+        seconds = (seconds or 0) + math.max(0, now() - insideSince)
+        parts[#parts + 1] = "In progress"
+    elseif not run.left then
+        parts[#parts + 1] = "Exit not recorded"
+    elseif entered and run.left >= entered then
+        parts[#parts + 1] = duration(run.left - entered) .. " elapsed"
+    else
+        parts[#parts + 1] = "Elapsed time unknown"
+    end
+    parts[#parts + 1] = seconds and duration(seconds) .. " inside" or "Time inside unknown"
+    local boss = run.bosses and run.bosses[#run.bosses]
+    if boss and reportName(boss.name) then
+        parts[#parts + 1] = boss.name .. (boss.won and " defeated" or " attempted")
+    end
+    if positiveInteger(run.groupSize) then parts[#parts + 1] = "Peak group " .. run.groupSize end
+    print("SunderCore • " .. table.concat(parts, " · "))
+end
+
+local function findJournal(arg)
+    if not active or not current then return print("SunderCore • Waiting for character data") end
+    local journal = current.journal
+    local kind, query = arg:lower():match("^(%S*)%s*(.-)%s*$")
+    if kind == "level" then
+        local level = query:match("^%d+$") and positiveInteger(tonumber(query))
+        if query ~= "" and not level then
+            return print("SunderCore • /sundercore find level for the last level, or /sundercore find level 42.")
+        end
+        for i = #journal, 1, -1 do
+            local e = journal[i]
+            if e.kind == "level" and (not level or e.level == level) then
+                return print("SunderCore • " .. journalDate(e.at) .. " · Reached level " .. (e.level or "?")
+                    .. " · " .. (reportName(e.zone) or "Location unknown"))
+            end
+        end
+        return print("SunderCore • No matching level in this character's saved journal.")
+    end
+    if kind ~= "run" or not reportName(query) then
+        return print("SunderCore • Try /sundercore find level 42 or /sundercore find run Shadowfang.")
+    end
+    -- Prefer a full name over other partial matches. Never mix different
+    -- dungeons in a single list of visit times.
+    query = query:gsub("%s+", " ")
+    local match, other
+    for i = #journal, 1, -1 do
+        local e = journal[i]
+        local name = e.run and reportName(e.zone)
+        if name and name:lower():find(query, 1, true) then
+            if name:lower() == query then match, other = name, nil; break end
+            if match and match ~= name then other = name else match = name end
+        end
+    end
+    if not match then return print("SunderCore • No matching run in this character's saved journal.") end
+    if other then
+        return print("SunderCore • Multiple matches include " .. match .. " and " .. other .. ". Try a longer name.")
+    end
+    local count = 0
+    for i = #journal, 1, -1 do
+        local e = journal[i]
+        if e.run and e.zone == match then
+            foundRun(e)
+            count = count + 1
+            if count == 3 then break end
+        end
+    end
+end
+
 -- Read the character's existing journal in place. Consecutive travel uses
 -- one line in the short version so a flight cannot bury a recent milestone.
 local function recentJournal(arg)
@@ -840,7 +1004,7 @@ local function recentJournal(arg)
     local journal = current.journal
     local count = arg:match("^%d%d?$") and tonumber(arg)
     if arg ~= "" and (not count or count < 1 or count > 10) then
-        return print("SunderCore • /sundercore recent for highlights, or /sundercore recent 1-10 for individual entries.")
+        return print("SunderCore • /sundercore recent 1-10 for individual entries. For older records, try /sundercore find level 42 or /sundercore find run Uldaman.")
     end
     if #journal == 0 then return print("SunderCore • No journal entries yet.") end
     local function location(entry)
@@ -909,12 +1073,16 @@ SlashCmdList.SUNDERCORE = function(message)
             .. " · Farms " .. farmStatus() .. " · /sundercore recent · /sundercore help")
     elseif word == "recent" then
         recentJournal(rest)
+    elseif word == "find" then
+        findJournal(rest)
     elseif word == "atlas" then
         SlashCmdList.SUNDERCOREATLAS(rest)
     elseif word == "look" then
         SlashCmdList.SUNDERCORELOOK()
     elseif word == "legacy" then
         legacySummary()
+    elseif word == "here" or ((word == "farm" or word == "farms") and rest:lower() == "here") then
+        farmsHere()
     elseif word == "farms" or word == "farm" then
         local handle = SlashCmdList.FOREVERFARMSCOUT
         if type(handle) == "function" then handle(rest)
@@ -922,7 +1090,9 @@ SlashCmdList.SUNDERCORE = function(message)
     else
         print("SunderCore • /sundercore status, recent [1-10], atlas [on|off], look, legacy, farms [command]")
         print("SunderCore • /sundercore recent shows highlights. Add a number for individual entries.")
-        print("SunderCore Farms • /sundercore farms or /scfarms opens the finder. /scfarms start [spot] starts a session.")
+        print("SunderCore • /sundercore find level [number] or /sundercore find run Shadowfang for up to three visits.")
+        print("SunderCore Farms • /sundercore farms here lists guides and recorded spots in your current zone.")
+        print("SunderCore Farms • /sundercore farms or /scfarms opens the optional finder. /scfarms start [spot] starts a session.")
     end
 end
 

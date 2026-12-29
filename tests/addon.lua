@@ -745,10 +745,26 @@ fire("ENCOUNTER_END", 2, "Baron Silverlaine", 1, 5, true)
 assert(#run.bosses == 3 and not run.bosses[3].seconds)
 now, xp = 1120, 181
 fire("PLAYER_XP_UPDATE", "player")
+-- Reading an ongoing return must leave the live counter and report intact.
+do
+    local messages = {}
+    print = function(text) messages[#messages + 1] = text end
+    SlashCmdList.SUNDERCORE("find run Shadowfang")
+    print = output
+    assert(#messages == 1 and messages[1]:find("In progress · 1m 05s inside"))
+    assert(report.seconds == 45 and not run.left)
+end
 inside = false
 fire("ZONE_CHANGED_NEW_AREA")
 flush()
 assert(run.left == 1120 and report.seconds == 65 and report.xp == 131)
+do
+    local messages = {}
+    print = function(text) messages[#messages + 1] = text end
+    SlashCmdList.SUNDERCORE("find run SHADOWFANG KEEP")
+    print = output
+    assert(#messages == 1 and messages[1]:find("2m 00s elapsed · 1m 05s inside · Baron Silverlaine defeated · Peak group 5"))
+end
 fire("CHAT_MSG_SYSTEM", "Shadowfang Keep has been reset.")
 now, inside = 1130, true
 fire("ZONE_CHANGED_NEW_AREA")
