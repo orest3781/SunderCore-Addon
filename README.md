@@ -1,0 +1,53 @@
+![SunderCore · WoW Forever](docs/banner.svg)
+
+<p align="center">
+  <strong><a href="https://github.com/orest3781/SunderCore-Addon/releases/latest">Download the addon</a></strong>
+  &nbsp; · &nbsp; <a href="#commands">Commands</a>
+  &nbsp; · &nbsp; <a href="docs/player-guide.md">Player guide</a>
+  &nbsp; · &nbsp; <a href="https://www.sundercore.com/#journal">Explore a journal ↗</a>
+</p>
+
+**SunderCore** keeps a local journal of your character in **WoW Forever** (interface `16001`). It remembers where you leveled, when you first equipped an item and what happened on a dungeon run. Atlas records your route between those moments.
+
+Recording starts at login. The addon works on its own and uploads nothing. A separate companion powers the maps and profiles you can explore in the public journal.
+
+## Install
+
+1. Download **SunderCore-1.7.1.zip** from [Releases](https://github.com/orest3781/SunderCore-Addon/releases/latest). Choose the addon ZIP under **Assets**. GitHub’s source archives include the development project.
+2. Close WoW and extract the ZIP into `_forever_/Interface/AddOns/`. The file path should end in `AddOns/SunderCore/SunderCore.toc`.
+3. Enable **SunderCore** on the character selection screen, enter the world and type `/sundercore` in chat.
+
+You’ll see a line like this one from the test character.
+
+```text
+SunderCore • Rowan Tester (level 41) · Journal 1/500 · Atlas on (1/8192) · Farms unavailable · /sundercore help
+```
+
+Walk outdoors for a few seconds, then type `/scatlas` to check the counter. Use `/reload` when safe or log out to write the records to disk. **Farms unavailable** is normal when the optional Farms addon is absent.
+
+## Commands
+
+| Type in chat | What happens |
+| --- | --- |
+| `/sundercore` | Check your level, journal size, Atlas count and Farms status. |
+| `/sundercore help` | List the commands in game. |
+| `/scatlas` | Check travel recording for this character. |
+| `/scatlas off` · `/scatlas on` | Stop or resume Atlas. Past observations stay saved and the journal keeps running. |
+| `/sclook` | Check your saved appearance and get instructions for refreshing it. |
+| `/sundercore legacy` | Check saved account points, spending and outstanding challenges. |
+| `/sundercore farms` | Open the planner when SunderCore Farms is enabled. |
+
+## What gets saved
+
+| Record | What to expect |
+| --- | --- |
+| **Armory** | Current gear, stats and appearance. Swapping a familiar ring between slots won’t create another milestone. |
+| **Journal** | The latest 500 entries per character, including levels, zone changes and first equips. |
+| **Instance reports** | Time inside, XP, deaths, boss results, quests and selected loot within the journal. |
+| **Atlas** | Up to 8,192 local observations per character. A teleport leaves a gap in the trail. |
+| **Legacy** | Saved perks, point balances and challenge progress when the client provides them. |
+
+> [!IMPORTANT]
+> Your account and character saves are both named `SunderCore.lua`. Keep them private and [back them up](docs/player-guide.md#back-up-or-upgrade) before upgrading or reusing a character name.
+
+[Fix a recording problem](docs/player-guide.md#troubleshooting) · [Report a bug](https://github.com/orest3781/SunderCore-Addon/issues/new/choose) · [Release notes](CHANGELOG.md) · [Build and test](CONTRIBUTING.md)
