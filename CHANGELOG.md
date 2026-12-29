@@ -1,5 +1,17 @@
 # Release history
 
+## gold-v1.4.0
+
+**Remember This Lot** keeps the cost of your auction between visits. Sundercore Gold is the optional TradeSkillMaster companion for WoW Forever. The [SunderCore journal](https://github.com/orest3781/SunderCore-Addon/releases/tag/v1.9.0) installs separately.
+
+- In `/sgold dash listed`, open **Relist** and choose **Remember This Lot** to save one lot’s quantity, original cost and lost deposits per character, market and base item.
+- Check the figures and use **Confirm Lot** after the listed quantity or available auction IDs change. Price updates alone keep your estimate visible. When only totals are available, double-check replacements of the same size.
+- Choose **Update Lot** to save edits or **Forget Lot** to remove the entry. After a sale, use `/sgold lots` and `/sgold forget <item ID>`.
+
+**Install or update** — With WoW closed, back up your TSM and WTF folders. Download **SundercoreGold-1.4.0.zip** under Assets, extract it into `_forever_/Interface/` and [follow the setup and restore guide](https://github.com/orest3781/SunderCore-Addon/blob/gold-v1.4.0/GoldSetup/README.md). Setup requires TradeSkillMaster and Python 3.10+. It adds a script to TSM’s loader and switches your characters to a shared profile at login. Restart WoW to load the new module. Use `/sgold restore` before disabling Gold.
+
+Remembered costs are stored locally in a separate per-character save. Existing profile backups and watches carry over. Trading stays manual. Tested with simulated auctions and reloads. Live in-game behavior is unverified.
+
 ## gold-v1.3.0
 
 **Sundercore Gold** is the optional TradeSkillMaster companion for WoW Forever. Upgrade directly from Gold 1.1.0. The [SunderCore journal](https://github.com/orest3781/SunderCore-Addon/releases/tag/v1.9.0) installs separately.

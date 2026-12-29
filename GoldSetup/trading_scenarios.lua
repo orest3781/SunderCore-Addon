@@ -171,6 +171,192 @@ do
 end
 ui.click("Close")
 assert(not ui.isOpen())
+-- Remembered costs are opt-in, scoped to one player's item and market. Drive
+-- the actual calculator buttons and fields rather than reading save internals.
+do
+    local function open()
+        assert(run("dashboard listed")=="")
+        ui.relist(1)
+        visible("Relist estimate")
+    end
+    local function reopen()
+        ui.click("Back to Listed")
+        ui.relist(1)
+    end
+    local function enter(qty,cost,lost)
+        ui.input("qty",tostring(qty))
+        ui.input("cost",cost)
+        ui.input("lost",lost)
+    end
+    local function fields(qty,cost,lost)
+        assert(tonumber(ui.value("qty"))==qty,"Wrong saved lot quantity")
+        assert(ns.money(ui.value("cost"))==cost,"Wrong saved lot cost")
+        assert(ns.money(ui.value("lost"))==lost,"Wrong saved lost deposits")
+    end
+    local function noProfit()
+        assert(not ui.text():find("Projected profit",1,true),"Unconfirmed profit shown")
+    end
+    local function blank()
+        assert(ui.value("cost")=="","Unexpected remembered cost")
+        noProfit()
+    end
+    local function invalidClick(button)
+        -- A hidden or disabled action is fine. Never swallow handler errors.
+        local ok,err=pcall(ui.click,button)
+        assert(ok or tostring(err):find("Missing button "..button,1,true),err)
+        noProfit()
+    end
+
+    ownListed,quotes.dbminbuyout=5,1200
+    open()
+    blank()
+    enter(3,"18s","40c")
+    visible("Projected profit  1580c")
+    reopen()
+    blank() -- calculating alone must never opt in
+    enter(3,"invalid","40c")
+    invalidClick("Remember This Lot")
+    reopen()
+    blank()
+    enter(3,"18s","40c")
+    ui.click("Remember This Lot")
+    ui.click("Close")
+    open()
+    fields(3,1800,40)
+    visible("Projected profit  1580c")
+
+    -- A quote change affects profit, not the saved inputs. Listings by an
+    -- alt must not invalidate the lot when the player's own total is steady.
+    quotes.dbminbuyout=1100
+    ui.click("Refresh")
+    fields(3,1800,40)
+    visible("Projected profit  1295c")
+    auction=1
+    ui.click("Refresh")
+    visible("Projected profit  1295c")
+    enter(2,"13s","1s")
+    ui.click("Refresh")
+    reopen()
+    fields(3,1800,40)
+    enter(2,"13s","bad")
+    invalidClick("Update Lot")
+    reopen()
+    fields(3,1800,40)
+    enter(2,"13s","1s")
+    ui.click("Update Lot")
+    reopen()
+    fields(2,1300,100)
+    visible("Projected profit  690c")
+
+    -- Keep the market total fixed at six. The player's own total drops
+    -- from five to four, even though the two-unit lot would still fit.
+    ownListed,auction=4,2
+    ui.click("Refresh")
+    noProfit()
+    reopen()
+    fields(2,1300,100)
+    noProfit()
+    ui.input("qty","5")
+    invalidClick("Confirm Lot")
+    reopen()
+    fields(2,1300,100)
+    noProfit()
+    ui.click("Confirm Lot")
+    visible("Projected profit  690c")
+    reopen()
+    fields(2,1300,100)
+    visible("Projected profit  690c")
+    ui.click("Close")
+
+    -- WoW switches per-character saved variables when the player logs in.
+    local charKey="g@ @internalData@lastCharacter"
+    local sellerLots=SundercoreGoldLots
+    assert(sellerLots,"Explicit save did not persist a character lot")
+    TradeSkillMasterDB[charKey]="Other Tester - Normal"
+    TradeSkillMasterDB._scopeKeys.sync={"Other Tester - Horde - Normal"}
+    SundercoreGoldLots=nil
+    open()
+    blank()
+    enter(2,"8s","0")
+    ui.click("Remember This Lot")
+    reopen()
+    fields(2,800,0)
+    ui.click("Close")
+    SundercoreGoldLots=sellerLots
+    TradeSkillMasterDB[charKey]=current
+    local faction=UnitFactionGroup
+    UnitFactionGroup=function()return "Alliance" end
+    TradeSkillMasterDB._scopeKeys.sync={"Seller Tester - Alliance - Normal"}
+    open()
+    blank()
+    ui.click("Close")
+    UnitFactionGroup=faction
+    TradeSkillMasterDB._scopeKeys.sync=roster
+
+    -- An alt-only listing has no relist button. A different base item
+    -- with the same quantity cannot inherit the original item's costs.
+    ownListed,auction=0,4
+    assert(run("dashboard listed")=="")
+    assert(not pcall(ui.relist,1))
+    ui.click("Close")
+    local getAuctions=TSM_API.GetAuctionQuantity
+    auction=0
+    TradeSkillMasterDB[key.."items"]["i:3858"]=group
+    TSM_API.GetAuctionQuantity=function(i,who,fr)
+        if i=="i:3858" and not who then return 4 end
+        return getAuctions(i,who,fr)
+    end
+    open()
+    visible("3858")
+    blank()
+    ui.click("Close")
+    TSM_API.GetAuctionQuantity=getAuctions
+    TradeSkillMasterDB[key.."items"]["i:3858"]=nil
+    ownListed=4
+    open()
+    fields(2,1300,100)
+    noProfit() -- observing zero, then four again, still requires review
+    ui.click("Confirm Lot")
+    visible("Projected profit  690c")
+    ui.click("Forget Lot")
+    reopen()
+    blank()
+    ui.click("Close")
+
+    -- If the owner cache has complete IDs, replacing a stack of the same
+    -- size matters. Reordered, completed or unrelated auctions do not.
+    local previousAH=C_AuctionHouse
+    local function listing(id,item,qty,status)
+        return {auctionID=id,itemKey={itemID=item},quantity=qty,status=status}
+    end
+    local lots={listing(1001,2772,2,0),listing(1002,2772,2,0),
+        listing(1003,2772,10,1),listing(1004,3858,3,0)}
+    C_AuctionHouse={
+        GetNumOwnedAuctions=function() return #lots end,
+        GetOwnedAuctionInfo=function(i) return lots[i] end,
+    }
+    open()
+    enter(2,"13s","1s")
+    ui.click("Remember This Lot")
+    visible("Projected profit  690c")
+    lots[1],lots[2]=lots[2],lots[1]
+    lots[3],lots[4]=nil,nil
+    ui.click("Refresh")
+    fields(2,1300,100)
+    visible("Projected profit  690c")
+    lots[1]=listing(1005,2772,2,0)
+    ui.click("Refresh")
+    noProfit()
+    reopen()
+    fields(2,1300,100)
+    noProfit()
+    ui.click("Confirm Lot")
+    visible("Projected profit  690c")
+    ui.click("Forget Lot")
+    ui.click("Close")
+    C_AuctionHouse=previousAH
+    ownListed,quotes.dbminbuyout=0,800
+end
 local second=link:gsub(":%-123:",":12:"):gsub("of Testing","of Trading")
 run("watch "..second,"#2")
 GetServerTime=function()return 1700007200 end

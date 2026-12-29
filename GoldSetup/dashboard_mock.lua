@@ -104,6 +104,12 @@ function ui.input(name,text)
     assert(field and field.kind=="EditBox","Missing field "..name)
     field:SetText(text)
 end
+function ui.value(name)
+    assert(ui.isOpen() and root.panel.visible,"Calculator closed")
+    local field=root.panel[name]
+    assert(field and field.kind=="EditBox","Missing field "..name)
+    return field:GetText()
+end
 function ui.tick(elapsed)
     if ui.isOpen() then root.scripts.OnUpdate(root,elapsed) end
 end

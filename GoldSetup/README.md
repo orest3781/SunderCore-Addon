@@ -1,4 +1,4 @@
-# Sundercore Gold 1.3.0
+# Sundercore Gold 1.4.0
 
 Auction House tools for **WoW Forever** (interface 16001). Requires a compatible copy of **TradeSkillMaster** (TSM) and Python 3.10 or newer for setup. Tested offline against TSM 4.15.15. The [SunderCore journal](https://github.com/orest3781/SunderCore-Addon) is optional.
 
@@ -7,7 +7,7 @@ Auction House tools for **WoW Forever** (interface 16001). Requires a compatible
 ## Install or update
 
 1. For a new Gold profile, turn off global operations in TSM first. Close WoW completely.
-2. Extract **SundercoreGold-1.3.0.zip** directly into `_forever_/Interface/`. You should see `SundercoreGold-Setup` alongside `AddOns`.
+2. Extract **SundercoreGold-1.4.0.zip** directly into `_forever_/Interface/`. You should see `SundercoreGold-Setup` alongside `AddOns`.
 3. From the `Interface` directory, run the command below if you want shared profiles. Use `python3` if that is your Python 3 command.
 
 ```sh
@@ -59,7 +59,17 @@ Open `/sgold dash listed` and click **Relist** beside an item you listed on this
 
 Enter what you paid for the whole lot and any deposits lost or forfeited by cancelling. Use `0` for no cost, and enter amounts such as `30s` or `1g20s`. Bare numbers are copper. The estimate updates as you type. It compares the cached buyout with the posting range and calculates the break-even price per unit and profit for the lot after a 5% cut. A profitable price may still be below your floor. A missing buyout leaves profit unknown.
 
-For five ore costing 30s plus a lost 1s deposit, break-even is **6s 53c each**. Selling at 5s 40c each would lose 5s 35c. Selling at 7s 10c each would earn 2s 72c. **Refresh** keeps your inputs while the same item is still listed by you. **Back to Listed** leaves the estimate. Enter the totals again for another visit. Gold never cancels or posts auctions.
+For five ore costing 30s plus a lost 1s deposit, break-even is **6s 53c each**. Selling at 5s 40c each would lose 5s 35c. Selling at 7s 10c each would earn 2s 72c. Gold never cancels or posts auctions.
+
+### Remember This Lot
+
+1. Open `/sgold dash listed`, choose **Relist** and enter the quantity, total original cost and lost deposits for one lot. Click **Remember This Lot** to keep those three values across visits and UI reloads. Without this step your inputs are temporary.
+2. Reopen **Relist** on that item to use your saved figures with the current snapshot. **Refresh** reads the TSM cache and keeps edits on screen. **Update Lot** replaces the saved figures. Leaving the calculator discards unsaved edits.
+3. When **Review** appears, check your character, quantity, cost and deposits. Correct any amounts, including deposits lost since your last visit. **Confirm Lot** saves the reviewed figures and restores the estimate. A price change alone does not require confirmation.
+
+You can remember one lot per base item for this character and market. If you have several stacks or variants, verify which one you mean. Gold checks your own listed quantity and compares active auction IDs when WoW provides a complete set. If those IDs change or become unavailable, Gold asks you to review the lot. **Count only** means Gold can miss a replacement with the same total quantity between checks. A change in an alt’s stock alone does not affect your saved cost.
+
+Use **Forget Lot** to clear the saved record and inputs. Once a listing has sold, use `/sgold lots` to see your saved items and `/sgold forget 2772` to remove the Iron Ore entry. Use `/sgold lots 2` for the next page. These commands only affect remembered costs. WoW stores them locally in the per-character `SundercoreGoldLots` save, separately from the shared TSM profile and watchlist.
 
 ### Reading Deals
 

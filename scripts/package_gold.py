@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETUP = ROOT / "GoldSetup"
 PREFIX = "SundercoreGold-Setup/"
 SCRIPTS = ("Catalog.lua", "Market.lua", "Check.lua", "Deals.lua", "Watch.lua",
-           "Craft.lua", "Dashboard.lua", "Account.lua")
+           "Craft.lua", "Lots.lua", "Dashboard.lua", "Account.lua")
 FILES = ("README.md", "install.py", "Gold/SundercoreGold.toc",
          *(f"Gold/{name}" for name in SCRIPTS), "Gold/SundercoreGoldSetup.lua")
 
@@ -29,8 +29,9 @@ def read_setup(folder):
         if not text.strip() or "\x00" in text:
             raise ValueError(f"Expected text source in {name}")
         if name.endswith(".lua") and re.search(
-                r"^(SundercoreGoldDB|SundercoreGoldWatchDB|TradeSkillMasterDB|SunderCoreDB|SunderCoreAtlasDB)\s*=",
-                text, re.MULTILINE):
+                r"^(SundercoreGoldDB|SundercoreGoldWatchDB|SundercoreGoldLots|"
+                r"TradeSkillMasterDB|SunderCoreDB|SunderCoreAtlasDB)\s*=",
+                text.lstrip(), re.MULTILINE):
             raise ValueError(f"Unexpected game save in {name}")
         files[PREFIX + name] = data
 
@@ -52,7 +53,7 @@ def read_setup(folder):
     if not fields.get("Interface", "").isdigit() or fields.get("Dependencies") != "TradeSkillMaster":
         raise ValueError("Expected a client interface number and TradeSkillMaster dependency")
     if (fields.get("SavedVariables") != "SundercoreGoldDB, SundercoreGoldWatchDB"
-            or "SavedVariablesPerCharacter" in fields):
+            or fields.get("SavedVariablesPerCharacter") != "SundercoreGoldLots"):
         raise ValueError("Unexpected SavedVariables declarations")
     if tuple(scripts) != SCRIPTS:
         raise ValueError("TOC load order and package file list differ")

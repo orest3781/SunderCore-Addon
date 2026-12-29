@@ -1,4 +1,4 @@
--- A reusable window. Only opening and Refresh read market data.
+-- Opening and Refresh read market data. Saving a lot also checks ownership.
 local _,ns=...
 local window
 local pageSize=8
@@ -13,6 +13,7 @@ local function snapshot()
     for _,key in ipairs(filters) do result[key]={} end
     local deals,counts=ns.dealRows()
     local rows,byId={},{}
+    local auctions
     local function add(id,deal)
         if byId[id] then return byId[id] end
         local p=deal and deal.position or ns.position(id)
@@ -20,6 +21,10 @@ local function snapshot()
         row.name=ns.name(id).." ("..id..")"
         if deal then row.low=deal.low else row.low=ns.price("dbminbuyout",id) end
         row.post=ns.posting(id,p,row.low)
+        if p.ownListed and p.ownListed>0 and not auctions then auctions=ns.ownedAuctions() end
+        if SundercoreGoldLots~=nil or (p.ownListed and p.ownListed>0) then
+            row.lot=ns.lotState(market,player,id,p.ownListed,auctions or {})
+        end
         if p.known then
             result.held=result.held+p.held
             result.listed=result.listed+p.listed
@@ -173,6 +178,32 @@ local function calculate(panel)
     if not r then return end
     local v,err=ns.relist(panel.qty:GetText(),panel.cost:GetText(),panel.lost:GetText(),
         r.low,r.post.floor,r.post.high,r.p.ownListed)
+    local state=r.lot
+    local saved=state.saved
+    local review=saved and saved.review
+    local edited=saved and (not v or v.qty~=saved.qty or v.cost~=saved.cost or v.lost~=saved.lost)
+    panel.save:SetText(review and "Confirm Lot" or saved and "Update Lot" or "Remember This Lot")
+    panel.value=v
+    enable(panel.save,v and not state.error and not panel.problem and (not saved or review or edited))
+    if saved then panel.forget:Show() else panel.forget:Hide() end
+    local info=state.error or ("Save these totals for "..state.player.." only.")
+    if review then
+        local why="Listing history changed"
+        if saved.listed~=state.listed then
+            why="Listed "..saved.listed.." then, "..state.listed.." now"
+        elseif saved.key~=state.key then
+            why=not state.key and "Auction IDs unavailable" or (saved.key and "Auction IDs changed" or "Auction IDs now available")
+        end
+        info="Review "..state.player.."'s lot  |  "..why
+    elseif saved then
+        info=(edited and "Unsaved edits" or "Remembered").." for "..state.player
+            ..(state.key and "  |  Auction IDs checked" or "  |  Count only, verify the lot")
+    end
+    panel.memory:SetText(info)
+    if panel.problem or review then
+        v=nil
+        err=panel.problem or err or "Listings changed. Check the character, quantity, total cost and lost deposits, then confirm."
+    end
     panel.breakEven:SetText(v and "Break-even each  "..ns.coins(v.breakEven) or "")
     panel.range:SetText(v and ranges[v.range] or "")
     panel.profit:SetText(v and "Projected profit  "..(v.profit and ns.coins(v.profit) or "unknown") or "")
@@ -189,7 +220,7 @@ end
 
 local function closeLot(ui)
     local panel=ui.panel
-    panel.row=nil
+    panel.row,panel.value,panel.problem=nil,nil,nil
     panel:Hide()
     ui.list:Show()
 end
@@ -198,13 +229,15 @@ local function openLot(ui,r)
     -- Preserve inputs only when refreshing the same item on this character.
     if not panel.row or panel.row.id~=r.id then
         panel.row=nil
-        panel.qty:SetText(tostring(r.p.ownListed))
-        panel.cost:SetText("")
-        panel.lost:SetText("0")
+        local saved=r.lot.saved
+        panel.qty:SetText(tostring(saved and saved.qty or r.p.ownListed))
+        panel.cost:SetText(saved and ns.lotMoney(saved.cost) or "")
+        panel.lost:SetText(saved and ns.lotMoney(saved.lost) or "0")
     end
+    panel.problem=nil
     panel.row=r
     panel.title:SetText("Relist estimate  |  "..r.name)
-    panel.stock:SetText("You have "..r.p.ownListed.." listed. Enter one lot's totals, e.g. 30s or 1g20s. Bare numbers are copper.")
+    panel.stock:SetText(r.lot.player.."  |  "..r.p.ownListed.." listed. Enter one lot's totals, e.g. 30s or 1g20s. Bare numbers are copper.")
     panel.ask:SetText("Buyout each  "..ns.coins(r.low))
     panel.floor:SetText("Floor  "..ns.coins(r.post.floor))
     panel.high:SetText("Maximum  "..ns.coins(r.post.high))
@@ -246,13 +279,30 @@ local function createCalculator(ui)
         for _,box in ipairs(fields) do box:ClearFocus() end
     end)
     local function metric(x,y) return label(panel,x,y,253,26,"GameFontHighlight") end
-    panel.ask,panel.floor,panel.high=metric(8,146),metric(272,146),metric(536,146)
-    panel.breakEven,panel.profit,panel.range=metric(8,186),metric(272,186),metric(536,186)
-    panel.message=label(panel,8,229,778,24,"GameFontNormal")
-    label(panel,8,276,778,21,"GameFontHighlightSmall"):SetText(
-        "Profit assumes the entire lot sells at the cached buyout, less a 5% cut, the original cost and any lost deposits.")
-    label(panel,8,302,778,21,"GameFontHighlightSmall"):SetText(
-        "Base item prices cover all variants. TSM scan age unknown. Refresh updates the estimate and keeps inputs for this item.")
+    panel.save=button(panel,"Remember This Lot",8,136,162,function()
+        if not panel.value then return end
+        local _,err=ns.saveLot(panel.row.lot,panel.value)
+        panel.problem=err
+        calculate(panel)
+    end)
+    panel.forget=button(panel,"Forget Lot",178,136,105,function()
+        local _,err=ns.forgetLot(panel.row.lot)
+        if err then panel.problem=err
+        else
+            panel.cost:SetText("")
+            panel.lost:SetText("0")
+            panel.qty:SetText(tostring(panel.row.p.ownListed))
+        end
+        calculate(panel)
+    end)
+    panel.memory=label(panel,293,136,494,24,"GameFontNormal")
+    panel.ask,panel.floor,panel.high=metric(8,172),metric(272,172),metric(536,172)
+    panel.breakEven,panel.profit,panel.range=metric(8,205),metric(272,205),metric(536,205)
+    panel.message=label(panel,8,239,778,24,"GameFontNormal")
+    label(panel,8,272,778,21,"GameFontHighlightSmall"):SetText(
+        "Profit assumes a full sale at the cached buyout less 5%, lot cost and lost deposits. TSM scan age unknown.")
+    label(panel,8,298,778,21,"GameFontHighlightSmall"):SetText(
+        "One remembered lot per base item in this market, across variants. Use /sgold lots to review saved costs after a sale.")
     return panel
 end
 

@@ -24,6 +24,7 @@ local function status()
     end
     say(TSM_API.GetActiveProfile().."  |  "..shared.."/"..total.." characters on the shared profile.")
     say("/sgold dashboard  |  Ready for deals, Free for posting limits, Listed for relist profit.")
+    say("Remember This Lot on Listed. Use /sgold lots to review or /sgold forget <item> to remove a saved lot.")
     say("/sgold plan, prices [item], stock <item>, deals [ready] [page], watch [item], craft <output>, check <item> <count> <stack cost>")
     say("Use IDs or shift-click links. Try /sgold check 2772 20 1g60s. Profile controls /sgold restore and /sgold use.")
 end
@@ -139,6 +140,7 @@ local function command(msg)
         return apply(cmd~="restore",false)
     end
     if cmd=="watch" then return ns.watch(arg) end
+    if cmd=="lots" or cmd=="forget" then return ns.lotCommand(cmd,arg) end
     if cmd=="stock" or cmd=="prices" then
         local id,rest = ns.parseItem(arg)
         if cmd=="stock" then return ns.stock(rest=="" and id or nil) end

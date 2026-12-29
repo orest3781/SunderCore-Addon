@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
 FILES = ("SundercoreGold.toc", "Catalog.lua", "Market.lua", "Check.lua",
-         "Deals.lua", "Watch.lua", "Craft.lua", "Dashboard.lua", "Account.lua")
+         "Deals.lua", "Watch.lua", "Craft.lua", "Lots.lua", "Dashboard.lua", "Account.lua")
 SETUP = "SundercoreGoldSetup.lua"
 REQUIRED = {
     "App/API.lua": (
@@ -114,8 +114,13 @@ def configure(here, *, remove):
 
     source = here / "Gold"
     payload = {name: (source / name).read_bytes() for name in (*FILES, SETUP)}
-    scripts = [s.strip() for s in payload[FILES[0]].decode("utf-8-sig").splitlines()
-               if s.strip() and not s.startswith("#")]
+    lines = [s.strip() for s in payload[FILES[0]].decode("utf-8-sig").splitlines()]
+    scripts = [s for s in lines if s and not s.startswith("#")]
+    # Validate the incoming declarations only. Older installs have no lots table.
+    saves = [s for s in lines if s.startswith("## SavedVariables")]
+    if sorted(saves) != ["## SavedVariables: SundercoreGoldDB, SundercoreGoldWatchDB",
+                         "## SavedVariablesPerCharacter: SundercoreGoldLots"]:
+        raise ValueError("Unexpected Gold SavedVariables declarations. Extract a fresh copy of the release ZIP.")
     if scripts != list(FILES[1:]) or not all(payload.values()) or (
             b"SundercoreGoldInstallV1 = install" not in payload[SETUP].splitlines()):
         raise ValueError("Incomplete Gold package. Extract a fresh copy of the release ZIP.")

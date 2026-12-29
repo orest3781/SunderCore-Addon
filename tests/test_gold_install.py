@@ -93,6 +93,24 @@ class GoldInstallTests(unittest.TestCase):
         self.xml.write_bytes(b"<Ui>")
         self.reject()
 
+    def test_upgrade_adds_lots_only_to_incoming_per_character_declaration(self):
+        toc = self.setup / "Gold" / "SundercoreGold.toc"
+        original = toc.read_text(encoding="utf-8-sig")
+        declaration = "## SavedVariablesPerCharacter: SundercoreGoldLots"
+        self.assertIn("Craft.lua\nLots.lua\nDashboard.lua", original)
+        self.assertIn(declaration, original)
+        self.folder.mkdir()
+        old = original.replace(declaration, "").replace("Lots.lua\n", "")
+        (self.folder / toc.name).write_text(old, encoding="utf-8")
+        for wrong in ("", declaration + ", Extra", "## SavedVariables: SundercoreGoldLots"):
+            with self.subTest(wrong=wrong):
+                toc.write_text(original.replace(declaration, wrong), encoding="utf-8")
+                self.reject()
+        toc.write_text(original, encoding="utf-8")
+        install.configure(self.setup, remove=False)
+        self.assertEqual((self.folder / toc.name).read_bytes(), toc.read_bytes())
+        self.assertEqual((self.folder / "Lots.lua").read_bytes(), (toc.parent / "Lots.lua").read_bytes())
+
     def test_incompatible_or_incomplete_files(self):
         api = self.xml.parent / "API.lua"
         original = api.read_bytes()
