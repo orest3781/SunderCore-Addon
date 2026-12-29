@@ -833,6 +833,70 @@ local function legacySummary()
     print("SunderCore Legacy • " .. (#parts > 0 and table.concat(parts, " · ") or "No progress recorded yet."))
 end
 
+-- Read the character's existing journal in place. Consecutive travel uses
+-- one line in the short version so a flight cannot bury a recent milestone.
+local function recentJournal(arg)
+    if not active or not current then return print("SunderCore • Waiting for character data") end
+    local journal = current.journal
+    local count = arg:match("^%d%d?$") and tonumber(arg)
+    if arg ~= "" and (not count or count < 1 or count > 10) then
+        return print("SunderCore • /sundercore recent for highlights, or /sundercore recent 1-10 for individual entries.")
+    end
+    if #journal == 0 then return print("SunderCore • No journal entries yet.") end
+    local function location(entry)
+        return reportName(entry.zone) or "Location unknown"
+    end
+    local function line(entry)
+        if entry.kind == "level" then
+            return "Reached level " .. (entry.level or "?") .. " · " .. location(entry)
+        elseif entry.kind == "gear" then
+            local item = entry.item or entry.previous or {}
+            local name = reportName(item.name) or ("Item #" .. (positiveInteger(item.itemID) or "?"))
+            return (entry.item and "Equipped " or "Unequipped ") .. name .. " · " .. location(entry)
+        elseif entry.run then
+            local parts = {location(entry)}
+            local seconds = entry.seconds or 0
+            if entry == report and insideSince then seconds = seconds + math.max(0, now() - insideSince) end
+            parts[#parts + 1] = string.format("%dm %02ds inside", math.floor(seconds / 60), seconds % 60)
+            if not entry.run.left then parts[#parts + 1] = "Exit not recorded" end
+            local wins = 0
+            for _, boss in ipairs(entry.run.bosses or {}) do
+                if boss.won then wins = wins + 1 end
+            end
+            if wins > 0 then parts[#parts + 1] = wins .. (wins == 1 and " boss defeated" or " bosses defeated") end
+            if entry.run.deaths then parts[#parts + 1] = "Your deaths " .. entry.run.deaths end
+            return table.concat(parts, " · ")
+        end
+        return (entry.kind == "start" and "Started in " or "Entered ") .. location(entry)
+    end
+    local function travel(e)
+        return e and e.kind == "zone" and not e.run
+    end
+    local lines, i = {}, #journal
+    while i > 0 and #lines < (count or 3) do
+        local e, last = journal[i], i
+        if not count and travel(e) then
+            while travel(journal[i - 1]) do i = i - 1 end
+        end
+        local text
+        if last == i then
+            text = line(e)
+        else
+            local via = last - i - 1
+            local middle = via == 0 and "" or (via == 1 and location(journal[i + 1]) or ("+" .. via .. " stops")) .. " → "
+            text = "Travel · " .. location(journal[i]) .. " → " .. middle .. location(e)
+        end
+        local stamp = e.at and read(date, "%b %d %H:%M", e.at)
+        if stamp and i ~= last and journal[i].at then
+            local first = read(date, "%b %d %H:%M", journal[i].at)
+            if first and first ~= stamp then stamp = first .. " – " .. stamp end
+        end
+        lines[#lines + 1] = (stamp and stamp .. " · " or "") .. text
+        i = i - 1
+    end
+    for n = #lines, 1, -1 do print("SunderCore • " .. lines[n]) end
+end
+
 SLASH_SUNDERCORE1 = "/sundercore"
 SlashCmdList.SUNDERCORE = function(message)
     local word, rest = (message or ""):match("^%s*(%S*)%s*(.-)%s*$")
@@ -842,7 +906,9 @@ SlashCmdList.SUNDERCORE = function(message)
         local overview = player and (player.name .. " (level " .. player.level .. ") · Journal "
             .. #player.journal .. "/" .. JOURNAL_LIMIT) or "Waiting for character data"
         print("SunderCore • " .. overview .. " · Atlas " .. atlas.status()
-            .. " · Farms " .. farmStatus() .. " · /sundercore help")
+            .. " · Farms " .. farmStatus() .. " · /sundercore recent · /sundercore help")
+    elseif word == "recent" then
+        recentJournal(rest)
     elseif word == "atlas" then
         SlashCmdList.SUNDERCOREATLAS(rest)
     elseif word == "look" then
@@ -854,7 +920,8 @@ SlashCmdList.SUNDERCORE = function(message)
         if type(handle) == "function" then handle(rest)
         else print("SunderCore • Farms unavailable. Enable SunderCore Farms in AddOns.") end
     else
-        print("SunderCore • /sundercore status, atlas [on|off], look, legacy, farms [command]")
+        print("SunderCore • /sundercore status, recent [1-10], atlas [on|off], look, legacy, farms [command]")
+        print("SunderCore • /sundercore recent shows highlights. Add a number for individual entries.")
         print("SunderCore Farms • /sundercore farms or /scfarms opens the finder. /scfarms start [spot] starts a session.")
     end
 end

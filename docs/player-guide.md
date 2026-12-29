@@ -10,6 +10,12 @@
 
 **Atlas on (86/8192)** means travel recording is enabled with 86 observations stored. Every three seconds Atlas checks for movement and skips small changes when the area and travel mode stay the same. It also marks events such as a death or quest turn-in. Once the buffer fills, new observations replace the oldest. The displayed count stays at 8,192.
 
+### Where did I level up?
+
+In version 1.8.0, type `/sundercore recent` to read the last three highlights for this character in your own chat window. Consecutive zone changes share a line so a flight can leave room for a level or equip. A fresh character can have just a starting location. Dungeon visits show recorded time inside and any recorded boss wins. Deaths belong to your character. An unfinished report can change.
+
+Use `/sundercore recent 10` to see up to ten individual entries, including each zone. You can choose any number from 1 through 10. Both commands read the journal in memory and work without a reload or companion.
+
 ### Stop or resume a trail
 
 Use `/scatlas off` on the character you want to pause. Atlas saves a stop marker and keeps the earlier observations. Use `/scatlas on` to start a new trail. The long forms are `/sundercore atlas off` and `/sundercore atlas on`. Check the setting with `/sundercore atlas`.
@@ -54,6 +60,6 @@ Back up before deleting and recreating a character. When SunderCore detects a re
 | Atlas count stays still | Check `/scatlas`, then travel outdoors for several seconds. A full buffer keeps the same count. |
 | `Unknown save version` | The recorder leaves the newer Atlas data untouched. Keep a backup and use a compatible addon version. |
 | `Farms unavailable` | The core recorder works independently. Enable SunderCore Farms if you want the planner. |
-| No map window opens | The in-game controls report status in chat. Browsing a map or journal requires a separate viewer. |
+| No map window opens | Use `/sundercore recent` in chat for highlights. Maps and the full journal require a separate viewer. |
 
 [Report an issue](https://github.com/orest3781/SunderCore-Addon/issues/new/choose) with the addon version, steps and redacted status or error text. Keep both saves, screenshots with personal details and full logs off GitHub.

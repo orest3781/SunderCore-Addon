@@ -75,6 +75,44 @@ assert(first.gap and first.kind == "start" and first.x == 32.15 and first.y == 2
 assert(first.seq == 1 and first.session == clock and first.level == 41)
 assert(SLASH_SUNDERCORE1 == "/sundercore" and SLASH_SUNDERCOREATLAS1 == "/scatlas")
 local status = command("")
+assert(status:find("/sundercore recent") and command("help"):find("recent"))
+assert(command("recent"):find("Started in Stranglethorn Vale"))
+do
+    local original = player.journal
+    player.journal = {}
+    assert(command("recent"):find("No journal entries"))
+    local rows = {
+        {kind="level",level=42,zone="Stranglethorn Vale"},
+        {kind="gear",item={itemID=277256},zone="Stranglethorn Vale"},
+        {kind="zone",zone="Durotar"},{kind="zone",zone="The Barrens"},{kind="zone",zone="Mulgore"}
+    }
+    player.journal = rows
+    local summary = command("  RECENT  ")
+    assert(summary:find("level 42.*Item #277256.*Durotar → The Barrens → Mulgore"))
+    rows[3].at, rows[5].at = 100, 200
+    local previousDate = date
+    date = function(_, at) return at == 100 and "Dec 25 22:30" or "Dec 27 08:10" end
+    assert(command("recent"):find("Dec 25 22:30 – Dec 27 08:10 · Travel", 1, true))
+    date = previousDate
+    assert(select(2,summary:gsub("\n","")) == 2)
+    assert(not command("recent 3"):find("level 42"))
+    assert(command("recent 10"):find("level 42.*Entered Durotar.*Entered The Barrens.*Entered Mulgore"))
+    assert(command("recent 1"):find("Mulgore") and not command("recent 1"):find("Durotar"))
+    for _, bad in ipairs({"0","11","-1","1.5","10 now"}) do
+        assert(command("recent "..bad):find("individual entries"))
+    end
+    rows[6]={kind="zone",zone="Thunder Bluff"}
+    assert(command("recent"):find("+2 stops",1,true))
+    rows[7]={kind="zone",zone="Shadowfang Keep",seconds=2279,
+        run={left=3000,bosses={{won=false},{won=true}},deaths=2}}
+    local run = command("recent")
+    assert(run:find("Shadowfang Keep.*37m 59s inside.*1 boss defeated.*Your deaths 2"))
+    assert(not run:find("Exit not recorded") and not run:find("level 42"))
+    rows[7].run.left=nil
+    assert(command("recent"):find("Exit not recorded"))
+    assert(#rows==7 and rows[1].level==42 and original[1].kind=="start")
+    player.journal = original
+end
 assert(command("  STATUS  ") == status)
 assert(status:find("Rowan Tester") and status:find("level 41") and status:find("Journal 1/500"))
 assert(status:find("Atlas on") and status:find("1/8192") and status:find("Farms unavailable"))
@@ -150,6 +188,7 @@ assert(last().level == 42 and last().kind == "level")
 gear = 277256
 fire("PLAYER_EQUIPMENT_CHANGED", 18, true)
 assert(last().kind == "gear" and last().itemID == gear)
+assert(command("recent"):find("Entered Durotar.*Reached level 42.*Equipped Item #277256"))
 fire("PLAYER_DEAD")
 assert(last().kind == "death" and last().mode == "dead")
 fire("QUEST_TURNED_IN", 585)
