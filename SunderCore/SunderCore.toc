@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: SunderCore
+## Notes: Saves armory, journal, dungeon and Legacy history. Atlas keeps travel local. Use /sundercore for status and controls.
+## Version: 1.7.1
+## SavedVariables: SunderCoreDB
+## SavedVariablesPerCharacter: SunderCoreAtlasDB
+
+SunderCore.lua

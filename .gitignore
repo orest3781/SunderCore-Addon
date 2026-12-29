@@ -1,0 +1,28 @@
+# The account and character saves share a filename with the addon.
+SunderCore.lua
+!/SunderCore/SunderCore.lua
+[Ss]aved[Vv]ariables/
+WTF/
+Screenshots/
+*.bak
+*.old
+*.log
+*.sqlite*
+*.db
+*.dpapi
+.env*
+.cache/
+.journal/
+.publish/
+.vercel/
+
+# Build products and local tools
+/dist/
+*.zip
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
