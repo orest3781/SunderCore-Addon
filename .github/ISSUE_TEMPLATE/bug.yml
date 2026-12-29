@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a recording, installation or command problem.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Keep both SunderCore.lua save files private. Remove character names, realm names, IDs and local paths from any output you paste.
+  - type: input
+    id: versions
+    attributes:
+      label: Addon version and WoW Forever interface
+      placeholder: SunderCore 1.7.1, interface 16001
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - Installation or startup
+        - Character, gear or appearance
+        - Journal or instance report
+        - Atlas
+        - Legacy
+        - Farms integration
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce this?
+      description: Include the commands you ran and whether you reloaded, logged out or changed zones.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+      description: Mention other addons involved and include a short, redacted error or status line if helpful.
+    validations:
+      required: true
