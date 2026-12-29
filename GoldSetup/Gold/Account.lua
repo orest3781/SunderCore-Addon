@@ -23,6 +23,7 @@ local function status()
         if name==target then shared = shared+1 end
     end
     say(TSM_API.GetActiveProfile().."  |  "..shared.."/"..total.." characters on the shared profile.")
+    say("/sgold dashboard  |  Ready for deals, Free for posting limits, Listed for relist profit.")
     say("/sgold plan, prices [item], stock <item>, deals [ready] [page], watch [item], craft <output>, check <item> <count> <stack cost>")
     say("Use IDs or shift-click links. Try /sgold check 2772 20 1g60s. Profile controls /sgold restore and /sgold use.")
 end
@@ -74,8 +75,9 @@ local function apply(enable, quiet)
     end
     SundercoreGoldDB = {version=1, previous=previous, enabled=enable}
     if enable then
-        say("Shared profile ready. Use /sgold plan to check stock before buying.")
+        say("Shared profile ready. Use /sgold dashboard to check stock before buying.")
     else
+        ns.closeDashboard()
         say("Previous profiles restored. Automatic sharing is off. Use /sgold use to rejoin.")
     end
     status()
@@ -94,31 +96,11 @@ local function plan()
     local function skip(reason) skipped[reason]=(skipped[reason] or 0)+1 end
     for str in pairs(ns.items()) do
         local id = tonumber(str:match("^i:(%d+)$"))
-        local op = id and ns.operation("Auctioning",id)
-        if op then
-            local cap,keep = ns.quantity(op.postCap,id),ns.quantity(op.keepQuantity,id)
-            local ok,bag = pcall(TSM_API.GetBagQuantity,str)
-            if not ok or not bag then skip("unknown stock")
-            elseif bag>0 and (not cap or not keep) then skip("unknown limits")
-            elseif bag>0 and bag<=keep then skip("reserved")
-            elseif bag>0 then
-                local p = ns.position(id)
-                if not p.known then skip("unknown stock")
-                elseif cap<=p.listed then skip("posting cap full")
-                else
-                    local qty = math.min(bag-keep,cap-p.listed)
-                    local price = value("dbminbuyout",id)
-                    local floor,high = value("auctioningopmin",id),value("auctioningopmax",id)
-                    if price and high and price>high then
-                        price=({minPrice=floor,maxPrice=high,normalPrice=value("auctioningopnormal",id)})[op.aboveMax]
-                    end
-                    if price and floor and high and price>=floor and price<=high then
-                        list[#list+1]={id=id,qty=qty,price=price,net=ns.net(qty*price)}
-                    elseif price and floor and price<floor then skip("below floor")
-                    else skip("price or range unavailable")
-                    end
-                end
-            end
+        local row = id and ns.planPosting(id)
+        if row and row.qty then
+            list[#list+1]={id=id,qty=row.qty,price=row.price,net=ns.net(row.qty*row.price)}
+        elseif row and row.skip then
+            skip(row.skip)
         end
     end
     table.sort(list,function(a,b)return a.net>b.net end)
@@ -163,9 +145,11 @@ local function command(msg)
         if arg~="" and (not id or rest~="") then return say("Use /sgold prices [item ID or link].") end
         if TSM_API.GetActiveProfile()==target then return prices(id) end
     end
-    local action = ({plan=plan,check=ns.check,deals=ns.deals,craft=ns.craft})[cmd]
+    local action = ({plan=plan,check=ns.check,deals=ns.deals,craft=ns.craft,
+        dashboard=ns.dashboard,dash=ns.dashboard})[cmd]
     if action or cmd=="prices" then
         if TSM_API.GetActiveProfile()~=target then
+            ns.closeDashboard()
             return say("This command needs the Sundercore Gold profile. /sgold use enables account sharing.")
         end
         return action(arg)

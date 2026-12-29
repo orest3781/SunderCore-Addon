@@ -1,4 +1,4 @@
-# Sundercore Gold 1.1.0
+# Sundercore Gold 1.3.0
 
 Auction House tools for **WoW Forever** (interface 16001). Requires a compatible copy of **TradeSkillMaster** (TSM) and Python 3.10 or newer for setup. Tested offline against TSM 4.15.15. The [SunderCore journal](https://github.com/orest3781/SunderCore-Addon) is optional.
 
@@ -7,7 +7,7 @@ Auction House tools for **WoW Forever** (interface 16001). Requires a compatible
 ## Install or update
 
 1. For a new Gold profile, turn off global operations in TSM first. Close WoW completely.
-2. Download **[SundercoreGold-1.1.0.zip](https://github.com/orest3781/SunderCore-Addon/releases/tag/gold-v1.1.0)** under Assets. Extract it directly into `_forever_/Interface/`. You should see `SundercoreGold-Setup` alongside `AddOns`.
+2. Extract **SundercoreGold-1.3.0.zip** directly into `_forever_/Interface/`. You should see `SundercoreGold-Setup` alongside `AddOns`.
 3. From the `Interface` directory, run the command below if you want shared profiles. Use `python3` if that is your Python 3 command.
 
 ```sh
@@ -32,6 +32,7 @@ Type `/sgold` for help. Gold reads local TSM data. It never buys, posts, cancels
 
 | Command | What to check |
 | --- | --- |
+| `/sgold dashboard` | Open or refresh the trading window without printing chat. `/sgold dash` also works. |
 | `/sgold plan` | Up to five eligible bag listings ordered by estimated proceeds after a 5% cut. The starter supply summary separates held stock and auctions for you and your alts. |
 | `/sgold stock 2592` | Wool by character, faction and ruleset. Read bags, bank, mail and auctions in order. Other markets are excluded from the local totals. |
 | `/sgold prices 2772` | Sniper, Shopping, posting floor and cached minimum for the base item. Omit the item to see starter supplies. |
@@ -42,7 +43,27 @@ Type `/sgold` for help. Gold reads local TSM data. It never buys, posts, cancels
 
 Item lookups accept an ID or a shift-clicked link. Only the watchlist keeps separate identities for supported variants. Base-ID price and inventory data can include other suffixes. Check a current Shopping or Post Scan before trading. TSM may have old information about alts, mail, auctions and prices.
 
+### One window for a market visit
+
+Run `/sgold dashboard`. **Overview** combines Ready deals with active stock and listings. Click **Ready**, **Listed**, **Free**, **Watches** or **All** to focus on one group. You can start on a tab with a command such as `/sgold dash listed`. Use **Previous** and **Next** to move between pages, and hover a row for details. Drag the window to move it. Close it with **Close** or Escape.
+
+The window reads the active profile's base items and your watches in the current market. **Free** is what you carry above the Auctioning keep quantity. **Held** includes bags, bank and mail across characters. **Listed** is how many units are on auction. **Room** is how many more units the Shopping rule allows. A question mark means the quantity could not be verified. A dash means no usable value. The totals count each base ID once even if you watch several variants.
+
+The **Refreshed** timer shows how long ago Gold read TSM's cache. It turns amber and says **Stale** at three minutes. The underlying TSM scan age is unknown. Run a fresh scan in TSM when needed, then click **Refresh**. Refresh also picks up inventory changes and sales. Switching tabs leaves the snapshot unchanged. Changing your active TSM profile closes the dashboard.
+
+On **Free** and **Listed**, read **Bag posting** for the reason beside each item. For example, **35c below floor** means the minimum is short of your Auctioning minimum by 35c each. **5/5 listed** means five units across your characters already fill the cap. **Post 5** means up to five spare units fit the cap and the estimated price passes the configured range check. **Est. each** on Free shows that price. Hover for details. These estimates share the rules used by `/sgold plan`. Check custom undercuts, resets and current auctions with a TSM Post Scan.
+
+### Should I relist an auction?
+
+Open `/sgold dash listed` and click **Relist** beside an item you listed on this character. The **Listed** count includes alts. The **Yours** count excludes them. Gold sees total units by base item, so confirm the quantity for one lot, especially when several stacks or variants are listed.
+
+Enter what you paid for the whole lot and any deposits lost or forfeited by cancelling. Use `0` for no cost, and enter amounts such as `30s` or `1g20s`. Bare numbers are copper. The estimate updates as you type. It compares the cached buyout with the posting range and calculates the break-even price per unit and profit for the lot after a 5% cut. A profitable price may still be below your floor. A missing buyout leaves profit unknown.
+
+For five ore costing 30s plus a lost 1s deposit, break-even is **6s 53c each**. Selling at 5s 40c each would lose 5s 35c. Selling at 7s 10c each would earn 2s 72c. **Refresh** keeps your inputs while the same item is still listed by you. **Back to Listed** leaves the estimate. Enter the totals again for another visit. Gold never cancels or posts auctions.
+
 ### Reading Deals
+
+Each Ready row in Deals and the dashboard shows the minimum resale price per item to cover the cached buyout after a 5% cut. It rounds up to the next whole copper when necessary. At 7s 50c each, a resale of 7s 90c each covers the cost. This assumes zero lost deposits. Use `/sgold check` for custom fees, deposits and profit goals.
 
 Ready means the last known minimum is within the active Shopping limit and the current market has restock room. It does not guarantee current supply or resale profit. A Sniper match is labeled separately. The Shopping restock switches control which inventory counts toward the target. This addon limits alt stock to your TSM faction and ruleset, even when TSM is configured for a wider region. The listing calculations use market-wide posted counts to avoid double-posting from alts.
 
@@ -61,9 +82,9 @@ At 12s each, all 20 would return 2g 28s after fees. Subtracting 1g 60s and 2s lo
 
 ### Tracking slow sales
 
-`/sgold watch <link>` preserves a recognized random suffix and bonus IDs. Watches count full days since the first addition. Adding the same variant again keeps its original date. An ID alone tracks a broad match. Prices and stock are always labeled as base-item estimates.
+`/sgold watch <link>` preserves a recognized random suffix and bonus IDs. Watches show “under 1 hour” for the first hour, then whole hours until 24 hours, then whole days. Adding the same variant again keeps its original date. An ID alone tracks a broad match. Prices and stock are always labeled as base-item estimates.
 
-Use `/sgold watch list 2` for a second page. Use `/sgold watch remove #2` to remove just the second watch by its displayed number, or supply the same link. Removing a bare ID only removes the broad watch. Watches are account-wide within a market and stored separately from profile backups. Days watched are independent of listing age or actual sales.
+Use `/sgold watch list 2` for a second page. Use `/sgold watch remove #2` to remove just the second watch by its displayed number, or supply the same link. Removing a bare ID only removes the broad watch. Watches are account-wide within a market and stored separately from profile backups. Watch ages are independent of listing age or actual sales.
 
 ### Crafting and purchased reagents
 

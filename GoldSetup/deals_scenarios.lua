@@ -36,7 +36,8 @@ for id, group in pairs(ns.ids) do
         quotes[id] = {[rateKey]=251, dbmarket=100, dbminbuyout=55, shoppingopmax=60, sniperopmax=55}
     end
 end
-expect("", "04 Deals (26)", "26 ready", "page 1/6", "Next /sgold deals 2", "Cached per item")
+expect("", "04 Deals (26)", "26 ready", "page 1/6", "Next /sgold deals 2", "Cached per item",
+       "break-even 58c", "5% cut and no lost deposits")
 expect("READY 2", "Next /sgold deals ready 3")
 expect("7", "Choose a Deals page from 1 to 6")
 expect("0", "Use /sgold deals")
@@ -50,6 +51,19 @@ for page=1,6 do
 end
 for id in pairs(stock) do assert(seen[tostring(id)]) end
 
+-- Mixed states keep eligible deals first and excluded rows out of Ready pages.
+quotes[2772].dbminbuyout,quotes[3858].dbminbuyout,quotes[4603].dbminbuyout=10,61,nil
+messages={}
+local rows,counts=ns.dealRows()
+assert(#messages==0 and #rows==26)
+assert(counts.ready==24 and counts.blocked==1 and counts.unknown==1)
+assert(rows[1].id==2772 and rows[1].breakEven==11)
+assert(rows[25].id==3858 and not rows[25].breakEven)
+assert(rows[26].id==4603 and not rows[26].breakEven)
+assert(not expect("ready 5","page 5/5"):find("[3858]",1,true))
+assert(not expect("6","Unknown (no buyout)"):find("break-even",1,true))
+quotes[2772].dbminbuyout=55
+
 -- Moving old items out and adding an item under an edited subgroup changes
 -- the next scan immediately. A similarly named group isn't the Deals tree.
 items = {["i:2772"]="01 Supplies", ["i:1234"]="04 Deals backup", ["i:777"]="04 Deals`New"}
@@ -58,13 +72,24 @@ rules[777],quotes[777],stock[777] = rule,q,p
 p.listed=1
 expect(nil, "04 Deals (1)", "Ready (Shopping + Sniper) [777] (777)", "min 55c  Shopping 60c  Sniper 55c",
     "rate 25% (need 25%)", "held 1  listed 1  room 3")
+-- The previous playtest skipped 7s50c ore. At 7s89c each, a pair still loses 1c.
+q.dbminbuyout,q.shoppingopmax=750,1000
+expect("ready","break-even 790c","5% cut and no lost deposits")
+assert(ns.net(2*789)==1499 and ns.net(2*790)==1501)
+for cost=1,1000 do
+    q.dbminbuyout=cost
+    local eligible=ns.dealRows()
+    local resale=eligible[1].breakEven
+    assert(ns.net(resale)>=cost and ns.net(resale-1)<cost,"Incorrect break-even at "..cost)
+end
+q.shoppingopmax=60
 q.dbminbuyout=60
 expect("", "Ready (Shopping)")
 q.dbminbuyout=61
 expect("", "Blocked (above Shopping max)")
 assert(not expect("ready","0 ready, 1 blocked", "why nothing qualifies"):find("[777]",1,true))
 q.dbminbuyout=nil
-expect("", "Unknown (no buyout)")
+assert(not expect("", "Unknown (no buyout)"):find("break-even",1,true))
 q.dbminbuyout=40
 p.held,p.ownBag=5,5
 expect("", "Blocked (stock full)", "room 0")

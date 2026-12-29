@@ -60,26 +60,27 @@ local function inspect(id)
     local rates = "rate "..percent(rate)
     if floor then rates = rates.." (need "..percent(floor)..")" end
     if sniperFloor and sniperFloor~=floor then rates = rates.." (Sniper needs "..percent(sniperFloor)..")" end
+    -- A 5% cut leaves 19 of every 20 copper. Round the extra copper up
+    -- so that even a single sale at this price covers the cached buyout.
+    local breakEven
+    if state=="ready" then breakEven = low + math.ceil(low/19) end
     return {id=id, state=state, reason=reason, low=low, shop=shop, snipe=snipe,
-        hasSniper=sniper~=nil, rates=rates, position=position, room=room}
+        hasSniper=sniper~=nil, rates=rates, position=position, room=room, breakEven=breakEven}
 end
 
 local order = {ready=1, blocked=2, unknown=3}
 local badge = {ready="|cff68dbadReady|r", blocked="|cffffbd73Blocked|r", unknown="|cffb9c8ddUnknown|r"}
 local function show(row)
     local p = row.position
-    ns.say(("%s (%s) %s (%d)  min %s  Shopping %s  Sniper %s  %s  held %s  listed %s  room %s"):format(
+    local resale = row.breakEven and "  break-even "..ns.coins(row.breakEven) or ""
+    ns.say(("%s (%s) %s (%d)  min %s  Shopping %s  Sniper %s%s  %s  held %s  listed %s  room %s"):format(
         badge[row.state],row.reason,ns.name(row.id),row.id,ns.coins(row.low),ns.coins(row.shop),
-        row.hasSniper and ns.coins(row.snipe) or "off",row.rates,
+        row.hasSniper and ns.coins(row.snipe) or "off",resale,row.rates,
         p.known and p.held or "?",p.known and p.listed or "?",p.known and row.room or "?"))
 end
 
-function ns.deals(args)
-    args = (args or ""):lower():match("^%s*(.-)%s*$")
-    local onlyReady = args=="ready" or args:match("^ready%s+")
-    if onlyReady then args = args:gsub("^ready%s*","") end
-    local page = args=="" and 1 or tonumber(args:match("^(%d+)$"))
-    if not page or page<1 then return ns.say("Use /sgold deals [ready] [page]") end
+-- The dashboard and the paged list use the same scan and ordering.
+function ns.dealRows()
     local rows, counts = {}, {ready=0, blocked=0, unknown=0}
     for item, path in pairs(ns.items()) do
         -- The backtick separates TSM group names. Include user-added items
@@ -89,23 +90,35 @@ function ns.deals(args)
             if id and id>0 then
                 local row = inspect(id)
                 counts[row.state] = counts[row.state]+1
-                if not onlyReady or row.state=="ready" then rows[#rows+1] = row end
+                rows[#rows+1] = row
             end
         end
     end
-    local total = counts.ready+counts.blocked+counts.unknown
-    if total==0 then return ns.say("No items under 04 Deals in this profile.") end
     table.sort(rows,function(a,b)
         if a.state~=b.state then return order[a.state]<order[b.state] end
         if a.state=="ready" and a.low/a.shop~=b.low/b.shop then return a.low/a.shop<b.low/b.shop end
         return a.id<b.id
     end)
-    local pages = math.max(1,math.ceil(#rows/pageSize))
+    return rows,counts
+end
+
+function ns.deals(args)
+    args = (args or ""):lower():match("^%s*(.-)%s*$")
+    local onlyReady = args=="ready" or args:match("^ready%s+")
+    if onlyReady then args = args:gsub("^ready%s*","") end
+    local page = args=="" and 1 or tonumber(args:match("^(%d+)$"))
+    if not page or page<1 then return ns.say("Use /sgold deals [ready] [page]") end
+    local rows, counts = ns.dealRows()
+    if #rows==0 then return ns.say("No items under 04 Deals in this profile.") end
+    local visible = onlyReady and counts.ready or #rows
+    local pages = math.max(1,math.ceil(visible/pageSize))
     if page>pages then return ns.say("Choose a Deals page from 1 to "..pages..".") end
     ns.say(("04 Deals (%d)  %d ready, %d blocked, %d unknown  %s  page %d/%d"):format(
-        total,counts.ready,counts.blocked,counts.unknown,ns.market() or "unknown market",page,pages))
-    if #rows==0 then return ns.say("Use /sgold deals to see why nothing qualifies.") end
-    for i=(page-1)*pageSize+1,math.min(page*pageSize,#rows) do show(rows[i]) end
+        #rows,counts.ready,counts.blocked,counts.unknown,ns.market() or "unknown market",page,pages))
+    if visible==0 then return ns.say("Use /sgold deals to see why nothing qualifies.") end
+    local first = (page-1)*pageSize+1
+    for i=first,math.min(page*pageSize,visible) do show(rows[i]) end
     local nextPage = page<pages and ("  Next /sgold deals "..(onlyReady and "ready " or "")..(page+1)) or ""
-    ns.say("Cached per item. Verify price and quantity in a Shopping scan."..nextPage)
+    local fee = rows[first].breakEven and " Break-even resale assumes 5% cut and no lost deposits." or ""
+    ns.say("Cached per item."..fee.." Verify price and quantity in a Shopping scan."..nextPage)
 end

@@ -24,9 +24,28 @@ local owl=sword(-5,11,"the Owl")
 local bear=sword(6,22,"the Bear")
 run("","No watches")
 assert(not SundercoreGoldWatchDB)
-run(owl,"#1 Sword of the Owl","suffix -5")
-run("add "..bear,"#2 Sword of the Bear","suffix 6")
-now=now+2*86400+30
+local start=now
+assert(ns.watchAge(start,start+3599)=="under 1 hour")
+assert(ns.watchAge(start,start+3600)=="1 hour")
+assert(ns.watchAge(start,start+48*3600)=="2 days")
+run(owl,"#1 Sword of the Owl","suffix -5","under 1 hour watched")
+now=start-5
+run("","under 1 hour watched")
+now=start+3599
+run("","under 1 hour watched")
+now=start+3600
+run(owl,"Already watching","|  1 hour watched")
+now=start+7199
+run("","|  1 hour watched")
+now=start+7200
+run("add "..bear,"#2 Sword of the Bear","suffix 6","under 1 hour watched")
+reload()
+run("list","suffix -5)  |  2 hours watched","suffix 6)  |  under 1 hour watched")
+now=start+86399
+run("","suffix -5)  |  23 hours watched","suffix 6)  |  21 hours watched")
+now=start+86400
+run("list","suffix -5)  |  1 day watched","suffix 6)  |  22 hours watched")
+now=start+2*86400+30
 reload()
 run(sword(-5,44,"the Owl"),"Already watching","2 days watched")
 run("i:123:6","Already watching","#2")
@@ -34,7 +53,7 @@ run("123","#3 Base Sword","base ID only")
 run("list","ALL variants","base held 1, listed 2, min 850c","suffix -5","suffix 6","base ID only")
 run("remove 123","Removed #3")
 run("remove 123","No exact watch")
-run("remove "..bear,"Removed #2")
+run("remove "..bear,"Removed #2","1 day watched")
 assert(not run("","#1"):find("the Bear",1,true))
 run("remove #1","Removed #1")
 run("","No watches")

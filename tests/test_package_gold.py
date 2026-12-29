@@ -18,7 +18,7 @@ class GoldPackageTests(unittest.TestCase):
         gold.mkdir(parents=True)
         self.toc = gold / "SundercoreGold.toc"
         scripts = ["Catalog.lua", "Market.lua", "Check.lua", "Deals.lua", "Watch.lua",
-                   "Craft.lua", "Account.lua"]
+                   "Craft.lua", "Dashboard.lua", "Account.lua"]
         self.names = ["README.md", "install.py", "Gold/SundercoreGold.toc",
                       *("Gold/" + script for script in scripts), "Gold/SundercoreGoldSetup.lua"]
         for name in self.names:

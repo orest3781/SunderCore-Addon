@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SETUP = ROOT / "GoldSetup"
 PREFIX = "SundercoreGold-Setup/"
 SCRIPTS = ("Catalog.lua", "Market.lua", "Check.lua", "Deals.lua", "Watch.lua",
-           "Craft.lua", "Account.lua")
+           "Craft.lua", "Dashboard.lua", "Account.lua")
 FILES = ("README.md", "install.py", "Gold/SundercoreGold.toc",
          *(f"Gold/{name}" for name in SCRIPTS), "Gold/SundercoreGoldSetup.lua")
 

@@ -11,7 +11,7 @@
 
 Recording starts at login. The addon works on its own and uploads nothing. A separate companion powers the maps and profiles you can explore in the public journal.
 
-**Looking for Auction House tools?** [Sundercore Gold 1.1.0](https://github.com/orest3781/SunderCore-Addon/releases/tag/gold-v1.1.0) is a separate companion for TradeSkillMaster. Check stock across alts, find deals, price a stack, follow rare items and compare crafting with selling materials. [Read the setup guide](GoldSetup/README.md) before installing. Gold uses a shared TSM profile across your characters.
+**Looking for Auction House tools?** [Sundercore Gold 1.3.0](https://github.com/orest3781/SunderCore-Addon/releases/tag/gold-v1.3.0) is a separate companion for TradeSkillMaster. Open `/sgold dashboard` to check stock across alts, see posting limits and estimate profit before relisting. [Read the setup guide](GoldSetup/README.md) before installing. Gold uses a shared TSM profile across your characters.
 
 ## Install
 

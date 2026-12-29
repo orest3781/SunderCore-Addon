@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
 FILES = ("SundercoreGold.toc", "Catalog.lua", "Market.lua", "Check.lua",
-         "Deals.lua", "Watch.lua", "Craft.lua", "Account.lua")
+         "Deals.lua", "Watch.lua", "Craft.lua", "Dashboard.lua", "Account.lua")
 SETUP = "SundercoreGoldSetup.lua"
 REQUIRED = {
     "App/API.lua": (

@@ -8,7 +8,7 @@ end
 
 -- Whole copper only. Reject duplicate, out-of-order or partly parsed units.
 local function money(s)
-    if not s or #s>20 then return nil end
+    if not s or s=="" or #s>20 then return nil end
     local amount = 0
     if s:match("^%d+$") then amount=tonumber(s)
     else
@@ -27,6 +27,42 @@ local function money(s)
 end
 ns.money = money
 
+local function postingRange(ask,low,high)
+    if not ask or not low or not high or low<=0 or high<low then return "unknown" end
+    if ask<low then return "below" end
+    if ask>high then return "above" end
+    return "within"
+end
+
+local function clean(text)
+    return type(text)=="string" and text:match("^%s*(.-)%s*$"):lower() or ""
+end
+
+-- Work from this character's existing listings. Cost and lost deposits are
+-- whole-lot totals. Compare the cached price against per-item posting rules.
+function ns.relist(qtyText,costText,lostText,ask,floor,high,listed)
+    if type(listed)~="number" or listed<0 or listed>=math.huge or listed%1~=0 then
+        return nil,"Your listed quantity is unknown. Refresh stock."
+    end
+    if listed==0 then return nil,"This character has no listings for this item." end
+    local qty = tonumber(clean(qtyText):match("^%d+$"))
+    if not qty or qty<1 or qty>50000 then return nil,"Enter a quantity from 1 to 50000." end
+    if qty>listed then return nil,"This character has only "..listed.." listed." end
+    local cost = money(clean(costText))
+    if not cost then return nil,"Enter total cost, e.g. 30s or 0." end
+    local deposits = clean(lostText)
+    local lost = deposits=="" and 0 or money(deposits)
+    if not lost then return nil,"Enter lost deposits, e.g. 1s or 0." end
+    if ask and ask<=0 then ask=nil end
+    if ask and ask>9007199254740991/qty then return nil,"Lot value too large for an exact estimate." end
+    local total = cost+lost
+    -- The cut is applied once to the entire lot. Only the resale price per
+    -- unit rounds up, so one copper less would fail to cover the total.
+    local breakEven = math.ceil(total*100/(95*qty))
+    return {qty=qty,cost=cost,lost=lost,breakEven=breakEven,
+        profit=ask and ns.net(ask*qty,5)-total,range=postingRange(ask,floor,high)}
+end
+
 local function compare(kind,id,price,cost,qty)
     if not ns.operation(kind,id) then return kind.." off" end
     local result = kind.." max "..coins(price)
@@ -42,12 +78,13 @@ local function posting(id,qty,ask,pos)
     local low,high = ns.price("auctioningopmin",id),ns.price("auctioningopmax",id)
     local cap,keep = ns.quantity(op.postCap,id),ns.quantity(op.keepQuantity,id)
     local note = "Posting floor "..coins(low)
-    if not low or not high or high<low then note=note..", range unknown"
-    elseif ask<low then note=note..", BELOW FLOOR"
-    elseif ask>high then note=note..", ABOVE MAX "..coins(high)..". Verify TSM reset price" end
+    local range = postingRange(ask,low,high)
+    if range=="unknown" then note=note..", range unknown"
+    elseif range=="below" then note=note..", BELOW FLOOR"
+    elseif range=="above" then note=note..", ABOVE MAX "..coins(high)..". Verify TSM reset price" end
     if not pos.known or not cap or not keep then return say(note.."  |  post room unknown") end
     local room = math.max(0,math.min(cap-pos.listed,pos.ownBag+qty-keep))
-    say(note.."  |  can list up to "..math.min(room,qty).." of "..qty.." after purchase (market cap "..cap..", keep "..keep..")")
+    say(note.."  |  capacity "..math.min(room,qty).." of "..qty.." after purchase (market cap "..cap..", keep "..keep..")")
 end
 
 function ns.check(args)

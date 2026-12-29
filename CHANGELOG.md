@@ -1,5 +1,18 @@
 # Release history
 
+## gold-v1.3.0
+
+**Sundercore Gold** is the optional TradeSkillMaster companion for WoW Forever. Upgrade directly from Gold 1.1.0. The [SunderCore journal](https://github.com/orest3781/SunderCore-Addon/releases/tag/v1.9.0) installs separately.
+
+- Open `/sgold dashboard` for bag stock, listings across alts and buying opportunities. **Ready** shows the break-even price after a 5% cut. Watches show hours on the first day, then whole days.
+- Open `/sgold dash listed` and choose **Relist** on your own item. Enter the lot cost and lost deposits to check profit, break-even and the posting floor. Refresh keeps the inputs while you still have the item listed.
+- Check **Bag posting** on **Free** and **Listed** for the quantity you can post or what’s holding it back. Look for price gaps, reserves and full posting caps.
+- The window marks its snapshot **Stale** after three minutes. **Refresh** reads cached TSM data. The underlying scan age is unknown. Verify prices with a Post Scan before trading.
+
+**Install or update** — Download **SundercoreGold-1.3.0.zip** under Assets. With WoW closed, back up your TSM and WTF folders, extract the archive into `_forever_/Interface/` and [follow the setup and restore guide](https://github.com/orest3781/SunderCore-Addon/blob/gold-v1.3.0/GoldSetup/README.md). Setup requires TradeSkillMaster and Python 3.10+. It adds a script to the TSM loader and switches your characters to a shared profile at login. Use `/sgold restore` before disabling Gold.
+
+Existing profile assignments and watch dates carry over. Buying, cancelling and posting are manual. Tested with offline simulations and TSM 4.15.15. Live in-game behavior is unverified.
+
 ## gold-v1.1.0
 
 **Sundercore Gold** is the optional Auction House companion for WoW Forever. The journal stays at 1.9.0 and installs independently.

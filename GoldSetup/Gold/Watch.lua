@@ -31,11 +31,18 @@ local function variant(id,link)
     return id.." "..label,label
 end
 
+function ns.watchAge(start,now)
+    local seconds = now-start
+    if seconds<3600 then return "under 1 hour" end
+    local count,unit = math.floor(seconds/3600),"hour"
+    if count>=24 then count,unit=math.floor(count/24),"day" end
+    return count.." "..unit..(count==1 and "" or "s")
+end
+
 local function describe(row,now)
-    local age = math.floor(math.max(0,now-row.start)/86400)
     local label = row.name or ns.name(row.id)
-    return ("#%d %s (%d, %s)  |  %d day%s watched"):format(
-        row.number,label,row.id,row.detail,age,age==1 and "" or "s")
+    return ("#%d %s (%d, %s)  |  %s watched"):format(
+        row.number,label,row.id,row.detail,ns.watchAge(row.start,now))
 end
 
 function ns.watch(args)

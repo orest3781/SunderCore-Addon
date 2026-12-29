@@ -163,6 +163,104 @@ function ns.stock(id)
     end
 end
 
+-- Short, uncolored text for the dashboard. The hover detail always shows
+-- the full TSM amounts, even if the difference will not fit the column.
+local function belowFloor(gap)
+    local amount = (gap>=10000 and math.floor(gap/10000).."g" or "")
+        ..(gap%10000>=100 and (math.floor(gap/100)%100).."s" or "")
+        ..(gap%100>0 and (gap%100).."c" or "")
+    return #amount<=10 and amount.." below floor" or "Below floor"
+end
+
+-- The dashboard already has stock and a cached minimum. Plan starts with
+-- neither and only queries the full roster for bags that clear the reserve.
+local function posting(id,p,low,plan)
+    if not plan and p.known and p.ownBag==0 and p.listed==0 then
+        return {free=0,label="No bag stock",detail="No units in your bags or listed on this market."}
+    end
+    local op = ns.operation("Auctioning",id)
+    if plan and not op then return end
+    local bag
+    if plan then
+        bag=call(TSM_API.GetBagQuantity,"i:"..id)
+        if bag==0 then return end
+    elseif p.known then bag=p.ownBag end
+    local row={}
+    local function stop(label,detail,skip)
+        row.label,row.detail,row.skip=label,detail,skip
+        return row
+    end
+    local function unknown()
+        row.free=nil
+        return stop("Stock unknown","Refresh TSM inventory for this market, including alts.","unknown stock")
+    end
+    if not valid(bag) then return unknown() end
+    if not op then
+        row.free=bag
+        return stop("No rule","No Auctioning operation applies. Check any manual posting price.")
+    end
+    if not plan then
+        if not valid(p.listed) then return unknown() end
+        -- The relist view needs the range even at the posting cap.
+        row.floor,row.high=ns.price("auctioningopmin",id),ns.price("auctioningopmax",id)
+    end
+    local cap,keep=ns.quantity(op.postCap,id),ns.quantity(op.keepQuantity,id)
+    if bag==0 then row.free=0
+    elseif keep and keep<=50000 then row.free=math.max(0,bag-keep) end
+    if not cap or cap>50000 or not keep or keep>50000 then
+        return stop("Limits unknown","Check the Auctioning posting cap and reserve in TSM.","unknown limits")
+    end
+    if bag>0 and row.free==0 then
+        return stop("Reserved","Your reserve of "..keep.." covers all "..bag.." units in your bags.","reserved")
+    end
+    if plan then
+        p=ns.position(id)
+        if not p.known then return unknown() end
+    end
+    if cap==0 then
+        return stop("Posting off","The Auctioning posting cap is zero.","posting cap full")
+    end
+    if p.listed>=cap then
+        return stop(p.listed.."/"..cap.." listed","Posting cap full. Your listings and your alts' listings count.","posting cap full")
+    end
+    if bag==0 then
+        return stop("No bag stock","No units in your bags. "..p.listed.." of "..cap.." already listed.")
+    end
+    if plan then
+        low=ns.price("dbminbuyout",id)
+        row.floor,row.high=ns.price("auctioningopmin",id),ns.price("auctioningopmax",id)
+    end
+    local missing="price or range unavailable"
+    if not valid(low) or low==0 then
+        return stop("No buyout","No cached minimum buyout. Check the Auction House.",missing)
+    end
+    local floor,high=row.floor,row.high
+    if not floor or not high or high<floor then
+        return stop("Range unknown","Check the Auctioning minimum and maximum prices.",missing)
+    end
+    if low<floor then
+        return stop(belowFloor(floor-low),not plan and ("Cached "..ns.coins(low).." is below your "..ns.coins(floor).." floor."),"below floor")
+    end
+    local price,reset=low,""
+    if low>high then
+        if op.aboveMax=="normalPrice" then price=ns.price("auctioningopnormal",id)
+        elseif op.aboveMax=="minPrice" then price=floor
+        elseif op.aboveMax=="maxPrice" then price=high
+        else price=nil end
+        if not price or price<floor or price>high then
+            return stop("Above max","The minimum exceeds your maximum. No valid reset price.",missing)
+        end
+        if not plan then reset="Above max "..ns.coins(high)..". Reset to "..ns.coins(price)..". " end
+    end
+    row.qty,row.price=math.min(row.free,cap-p.listed),price
+    if plan then return row end
+    row.label="Post "..row.qty
+    row.detail=reset..row.label.." at "..ns.coins(price).." each. Keep "..keep..", cap "..cap.."."
+    return row
+end
+function ns.posting(id,p,low) return posting(id,p,low,false) end
+function ns.planPosting(id) return posting(id,nil,nil,true) end
+
 -- Mirror Shopping's source switches, restricted to this market. Mail always
 -- counts. The auctions switch includes alt auctions independently of 'alts'.
 function ns.restock(id,p)

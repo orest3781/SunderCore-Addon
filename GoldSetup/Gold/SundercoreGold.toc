@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Sundercore Gold
-## Notes: TSM stock, resale, stack profit, watchlist and crafting checks. Type /sgold for help.
-## Version: 1.1.0
+## Notes: Type /sgold dashboard for TSM stock, posting limits, relist profit and buying opportunities.
+## Version: 1.3.0
 ## Dependencies: TradeSkillMaster
 ## SavedVariables: SundercoreGoldDB, SundercoreGoldWatchDB
 
@@ -11,4 +11,5 @@ Check.lua
 Deals.lua
 Watch.lua
 Craft.lua
+Dashboard.lua
 Account.lua
