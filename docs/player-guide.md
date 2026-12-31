@@ -4,7 +4,9 @@
 
 ## Read the counters
 
-`/sundercore` and `/sundercore status` show what the game has in memory. A chat reply confirms the recorder loaded. WoW writes the files when you log out or use `/reload`.
+Type `/sundercore` for your character and level. The same line tells you if Atlas is off or unavailable, or if a farm visit is recording or paused. Use `/sundercore recent` to see highlights and `/sundercore help` to find other commands.
+
+Use `/sundercore status` for the journal and Atlas counters and the status of the optional Farms addon. These values reflect what the game has in memory. WoW writes the files when you log out or use `/reload`.
 
 **Journal 17/500** means the character has 17 entries. A level or a new zone can add one. The items you wear at login form a baseline. The first time you equip a new item ID after that, it can earn a journal entry. SunderCore remembers the ID even after the entry rolls off. Recognized fishing poles are excluded from gear milestones.
 
@@ -36,16 +38,25 @@ Use `/scatlas off` on the character you want to pause. Atlas saves a stop marker
 
 A quick UI reload can resume the same trip. Logging out and back in starts a new trip. A missing map position, loading screen, long pause or large jump can break the line. Inside an instance, Atlas omits outdoor coordinates to avoid drawing a route at the entrance.
 
+### Who was in my group?
+
+When a trail starts or resumes, Atlas checks who is in your party or raid. It checks again when the group changes. It saves other characters’ first names in your private trail. Characters with the same first name appear once. A group record confirms membership at that moment, even if someone was in another zone.
+
+Older trails and times when the game hides names may have no group information. Atlas records a solo observation only when the game confirms you were alone. Use `/scatlas off` to pause both travel and group recording.
+
 ## Understand a dungeon report
 
 A dungeon or raid visit has one main journal entry. Leaving pauses the timer. Returning to the same instance ID within an hour can continue the previous report, including after a corpse run. If Polestar is present, SunderCore can use its instance IDs and entry times to distinguish separate visits.
 
-Reports include time inside, XP gained, peak group size, your deaths and up to 64 rows each for boss results, quest turn-ins and loot. SunderCore reads your localized loot messages to identify items. It keeps quest items and uncommon or better drops when quality is known. It does not store raw chat or a group roster.
+Reports include time inside, XP gained, peak group size, your deaths and up to 64 rows each for boss results, quest turn-ins and loot. SunderCore reads your localized loot messages to identify items. It keeps quest items and uncommon or better drops when quality is known. The journal excludes raw chat and party names.
 
 ## Check appearance, Legacy and Farms
 
+- **Transmog** — In the local Armory, choose **Transmog** below your portrait to compare applied looks with equipped gear. After installing this update, load the addon and let your gear appear, then use `/reload` or log out. No barber visit is needed for equipment appearances. The portrait may show an older outfit.
+
 - **Appearance** — Use `/sclook` or `/sundercore look`. For a fresh capture, sit in a barber chair in your normal form, leave the chair and use `/reload`. You don’t need to buy a change.
 - **Legacy** — Use `/sundercore legacy` after the client has loaded your progress. Apply or undo staged perk changes before checking. A partial read can leave the last good values in place.
+- **Challenge progress** — With Atlas recording enabled, play normally and log out or `/reload` to save. The private companion shows objectives that advanced and personally confirmed completions under the selected session’s story in **Recap**. Older sessions lack the starting measurements. Expand **All challenges & builds** for the current account checklist.
 - **Farms** — The separate SunderCore Farms addon supplies the planner. `/sundercore farm` and `/sundercore farms` forward commands to it. For example, `/sundercore farms start Eastwind Shore` passes the visit name to the planner. A status check alone never starts a visit.
 
 ## Back up or upgrade
@@ -55,13 +66,13 @@ Close WoW completely. Starting in the client’s `_forever_` folder, copy the fo
 | Location | Contents |
 | --- | --- |
 | `WTF/Account/<account>/SavedVariables/SunderCore.lua` | `SunderCoreDB` contains the account roster, profiles, journals and Legacy data. |
-| `WTF/Account/<account>/<realm>/<character>/SavedVariables/SunderCore.lua` | `SunderCoreAtlasDB` contains one character’s travel settings, timestamps, movement and coordinates. Back up each character you play. |
+| `WTF/Account/<account>/<realm>/<character>/SavedVariables/SunderCore.lua` | `SunderCoreAtlasDB` contains one character’s travel settings, timestamps, movement, coordinates, group observations and measured challenge gains. Back up each character you play. |
 
 The account file can include names, game identifiers, realm, money and bind location. The addon itself uploads nothing. If you run a companion or publisher, check its sharing settings separately.
 
 1. Keep a copy of your current `Interface/AddOns/SunderCore/` folder with the backup.
 2. Replace only that addon folder with the `SunderCore/` folder from the [latest addon ZIP](https://github.com/orest3781/SunderCore-Addon/releases/latest). Leave the `WTF` folder in place.
-3. Restart WoW, check `/sundercore` and confirm the previous entries are present. To roll back, close WoW and restore the matching addon and save files together.
+3. Restart WoW, check `/sundercore recent` and confirm the previous entries are present. To roll back, close WoW and restore the matching addon and save files together.
 
 Back up before deleting and recreating a character. When SunderCore detects a replacement with the same name it starts a fresh profile, gear history and Atlas trail.
 

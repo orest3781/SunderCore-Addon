@@ -15,23 +15,24 @@ Recording starts at login. The addon works on its own and uploads nothing. A sep
 
 ## Install
 
-1. Download **SunderCore-1.9.0.zip** from [Releases](https://github.com/orest3781/SunderCore-Addon/releases/latest). Choose the addon ZIP under **Assets**. GitHub’s source archives include the development project.
+1. Download [SunderCore-1.12.0.zip](https://github.com/orest3781/SunderCore-Addon/releases/download/v1.12.0/SunderCore-1.12.0.zip) or use a local build. The addon ZIP contains the ready-to-install SunderCore folder.
 2. Close WoW and extract the ZIP into `_forever_/Interface/AddOns/`. The file path should end in `AddOns/SunderCore/SunderCore.toc`.
 3. Enable **SunderCore** on the character selection screen, enter the world and type `/sundercore` in chat.
 
 You’ll see a line like this one from the test character.
 
 ```text
-SunderCore • Rowan Tester (level 41) · Journal 1/500 · Atlas on (1/8192) · Farms unavailable · /sundercore recent · /sundercore help
+SunderCore • Rowan Tester (level 41) · /sundercore recent · /sundercore help
 ```
 
-Walk outdoors for a few seconds, then type `/scatlas` to check the counter. Use `/reload` when safe or log out to write the records to disk. **Farms unavailable** is normal when the optional Farms addon is absent.
+Type `/sundercore recent` to see your first entry. Walk outdoors for a few seconds and use `/sundercore status` to check the journal and Atlas counters. Use `/reload` when safe or log out to write the records to disk.
 
 ## Commands
 
 | Type in chat | What happens |
 | --- | --- |
-| `/sundercore` | Check your level, journal size, Atlas count and Farms status. |
+| `/sundercore` | See your character and level, plus any active farm visit or interruption to Atlas recording. |
+| `/sundercore status` | Check the journal size, Atlas count and Farms status. |
 | `/sundercore recent` | Read up to three highlights in your own chat window, with consecutive travel grouped together. |
 | `/sundercore recent 10` | Read the last ten individual records. Choose a number from 1 to 10. |
 | `/sundercore find level 42` | Find the date and zone of a level in the saved journal. Omit 42 for your last ding. |
@@ -51,8 +52,8 @@ Walk outdoors for a few seconds, then type `/scatlas` to check the counter. Use 
 | **Armory** | Current gear, stats and appearance. Swapping a familiar ring between slots won’t create another milestone. |
 | **Journal** | The latest 500 entries per character, including levels, zone changes and first equips. |
 | **Instance reports** | Time inside, XP, deaths, boss results, quests and selected loot within the journal. |
-| **Atlas** | Up to 8,192 local observations per character. A teleport leaves a gap in the trail. |
-| **Legacy** | Saved perks, point balances and challenge progress when the client provides them. |
+| **Atlas** | Up to 8,192 private observations per character, including travel and the first names of party or raid members. Use `/scatlas off` to pause both. |
+| **Legacy** | Saves perks, balances and account challenges. New private recordings also track objective gains and confirmed personal completions for each session. |
 
 > [!IMPORTANT]
 > Your account and character saves are both named `SunderCore.lua`. Keep them private and [back them up](docs/player-guide.md#back-up-or-upgrade) before upgrading or reusing a character name.

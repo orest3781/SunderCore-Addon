@@ -1377,4 +1377,157 @@ assert(roster.Outfitter ~= outfitter and not roster.Outfitter.knownGearIDs[122])
 equip(5, 122)
 assert(#roster.Outfitter.journal == 2 and roster.Outfitter.journal[2].item.itemID == 122)
 
+-- The armory keeps applied appearances separate from actual equipment.
+do
+    function UnitName() return "Wardrobe" end
+    guid, items, now = "Player-Wardrobe", { [1]=101, [5]=105, [11]=111, [15]=115, [16]=116 }, 14000
+    login()
+    local profile = roster.Wardrobe
+    local function slot(id)
+        for _, item in ipairs(profile.equipment) do if item.slot == id then return item end end
+    end
+    assert(not profile.transmogSeen and not slot(1).transmog)
+    local entries = #profile.journal
+    local locations, visuals = {}, {
+        [1] = { baseSourceID=11, appliedSourceID=201, appliedVisualID=401, pendingSourceID=299, isHideVisual=true },
+        [5] = { appliedSourceID=202, pendingSourceID=201 },
+        [15] = { appliedSourceID=0, pendingSourceID=202, isHideVisual=true },
+        [16] = { appliedSourceID=203 },
+    }
+    Enum.TransmogType, Enum.TransmogModification = { Appearance=0 }, { Main=0 }
+    C_Transmog = {
+        GetSlotVisualInfo = function(location)
+            locations[location.slotID] = location
+            if visuals[location.slotID] == false then error("unavailable") end
+            return visuals[location.slotID]
+        end,
+        GetItemIDForSource = function(source) if source == 201 then return 301 end end,
+    }
+    C_TransmogCollection = {
+        IsAppearanceHiddenVisual = function(source) return source == 202 end,
+        GetSourceItemID = function(source) if source == 203 then return 303 end end,
+        GetSourceIcon = function(source) if source == 201 or source == 204 then return source + 1000 end end,
+    }
+    local oldInfo, loaded = C_Item.GetItemInfo, false
+    C_Item.GetItemInfo = function(id)
+        if id == 301 then return "Fancy hat", nil, 0 end
+        if id == 303 then
+            if loaded then return "New weapon look", nil, 3 end
+            return nil
+        end
+        return oldInfo(id)
+    end
+    C_Item.GetItemIconByID = function(id) return id + 2000 end
+    fire("TRANSMOG_DISPLAYED_OUTFIT_CHANGED")
+    flush()
+    assert(locations[1].type == 0 and locations[1].modification == 0 and not locations[11])
+    assert(profile.transmogSeen == now and profile.transmogSeen == profile.gearSeen and not profile.transmogPartial)
+    local hat = slot(1).transmog
+    assert(hat.sourceID == 201 and hat.itemID == 301 and hat.name == "Fancy hat" and not hat.hidden)
+    assert(hat.quality == 0 and hat.icon == 1201 and slot(1).itemID == 101 and slot(1).name == "Equipment")
+    assert(slot(5).transmog.hidden and not slot(5).transmog.itemID and not slot(5).transmog.sourceID)
+    assert(not slot(15).transmog and not slot(11).transmog)
+    assert(slot(16).transmog.itemID == 303 and slot(16).transmog.icon == 2303 and not slot(16).transmog.name)
+    loaded = true
+    fire("GET_ITEM_INFO_RECEIVED", 303, true)
+    flush()
+    assert(slot(16).transmog.name == "New weapon look")
+    assert(#profile.journal == entries and not profile.knownGearIDs[301] and not profile.knownGearIDs[303])
+    local message
+    now = now + 1
+    print = function(text) message = text end
+    SlashCmdList.SUNDERCORELOOK()
+    print = output
+    assert(message:find("3 slots", 1, true))
+    assert(profile.transmogSeen == now and profile.gearSeen == now)
+
+    -- A wardrobe change can be followed by /reload before the timer runs.
+    local original = visuals[1]
+    now, visuals[1] = now + 1, { appliedSourceID=0 }
+    fire("TRANSMOGRIFY_SUCCESS")
+    assert(not slot(1).transmog and profile.transmogSeen == now and profile.gearSeen == now)
+    fire("PLAYER_LEAVING_WORLD")
+    flush()
+    assert(not slot(1).transmog and profile.transmogSeen == now)
+    visuals[1] = original
+    login()
+
+    -- Never replace a good outfit with a partial or unavailable logout read.
+    local seen, transmog = profile.transmogSeen, C_Transmog
+    now, C_Transmog = now + 1, nil
+    fire("PLAYER_CAMPING")
+    assert(profile.transmogSeen == seen and profile.gearSeen == seen and slot(5).transmog.hidden)
+    C_Transmog, visuals[1] = transmog, false
+    fire("PLAYER_LEAVING_WORLD")
+    assert(profile.transmogSeen == seen and not profile.transmogPartial)
+    assert(slot(1).transmog.itemID == 301 and slot(5).transmog.hidden)
+    visuals[1] = original
+    login()
+
+    -- An incomplete ring read invalidates the whole snapshot, even though
+    -- the ring itself has no visual. A new slot also changes the inventory.
+    now, items[11] = now + 1, nil
+    fire("PLAYER_EQUIPMENT_CHANGED", 11, true)
+    assert(not profile.transmogSeen)
+    fire("PLAYER_LOGOUT")
+    flush()
+    assert(not profile.transmogSeen and not slot(1).transmog)
+    items[11] = 111
+    login()
+    seen = profile.transmogSeen
+    now, items[12], visuals[1] = now + 1, 112, { appliedSourceID=0 }
+    fire("PLAYER_LEAVING_WORLD")
+    assert(profile.transmogSeen == seen and slot(1).transmog.itemID == 301)
+    items[12], visuals[1] = nil, original
+    login()
+
+    -- Unknown, restricted and unavailable slots never inherit a previous look.
+    visuals[1], visuals[5], visuals[16] = { appliedSourceID=204 }, { appliedSourceID=secret }, false
+    fire("TRANSMOGRIFY_SUCCESS")
+    flush()
+    assert(profile.transmogPartial and profile.transmogSeen == profile.gearSeen)
+    assert(slot(1).transmog.sourceID == 204 and slot(1).transmog.icon == 1204 and not slot(1).transmog.itemID)
+    assert(not slot(5).transmog and not slot(16).transmog)
+    C_TransmogCollection.IsAppearanceHiddenVisual = nil
+    visuals[1], visuals[5] = { appliedSourceID=201, hasUndo=true, isHideVisual=true }, { appliedSourceID=202, isHideVisual=true }
+    visuals[16] = { baseSourceID=203, appliedSourceID=203 }
+    fire("TRANSMOGRIFY_CLOSE")
+    flush()
+    assert(not profile.transmogPartial and slot(1).transmog.itemID == 301)
+    assert(slot(5).transmog.hidden and not slot(16).transmog and #profile.journal == entries)
+    visuals[1] = { appliedSourceID=0 }
+    equip(1, 107)
+    local entry = profile.journal[#profile.journal]
+    assert(#profile.journal == entries + 1 and entry.item.itemID == 107 and entry.previous.itemID == 101)
+    assert(not entry.previous.transmog and not entry.item.transmog and not slot(1).transmog)
+    items[5] = nil
+    fire("PLAYER_EQUIPMENT_CHANGED", 5, true)
+    flush()
+    assert(slot(5).itemID == 105 and not slot(5).transmog and not profile.transmogSeen)
+    items[5] = 105
+    fire("UNIT_INVENTORY_CHANGED", "player")
+    flush()
+    assert(slot(5).transmog.hidden)
+
+    -- A /reload can save before another timer tick. Keep the last confirmed
+    -- snapshot when APIs disappear during teardown, then reread at login.
+    visuals[1] = { appliedSourceID=201 }
+    fire("PLAYER_LEAVING_WORLD")
+    assert(slot(1).transmog.itemID == 301 and profile.transmogSeen == profile.gearSeen)
+    C_Transmog = nil
+    fire("PLAYER_LOGOUT")
+    assert(slot(1).transmog.itemID == 301)
+    login()
+    assert(not slot(1).transmog and not slot(5).transmog and not profile.transmogSeen and not profile.transmogPartial)
+
+    -- The delayed inventory timer need not run before camping. A new item
+    -- must still be saved even on clients with no wardrobe API.
+    now, items[16] = now + 1, 216
+    fire("UNIT_INVENTORY_CHANGED", "player")
+    fire("PLAYER_CAMPING")
+    fire("PLAYER_LEAVING_WORLD")
+    flush()
+    assert(slot(16).itemID == 216 and profile.gearSeen == now and not profile.transmogSeen)
+end
+
 print("SunderCore addon tests passed")

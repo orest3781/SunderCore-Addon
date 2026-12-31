@@ -27,6 +27,22 @@ function GetRealmName() return "Example" end
 function GetRealZoneText() return zone end
 function GetSubZoneText() return "Camp" end
 function IsInInstance() return mode == "instance" end
+local roster, raid, rosterReads = {}, false, 0
+local function member(unit)
+    return roster[tonumber(unit:match("%d+$"))]
+end
+function GetNumGroupMembers()
+    rosterReads = rosterReads + 1
+    return (#roster == 0 or raid) and #roster or #roster + 1
+end
+function IsInGroup() return #roster > 0 end
+function IsInRaid() return raid end
+function UnitIsUnit(unit, target) return target == "player" and member(unit) == "self" end
+function UnitIsPlayer(unit) return member(unit) ~= "npc" end
+function UnitNameUnmodified(unit)
+    if member(unit) == "restricted" then error("name unavailable") end
+    return member(unit), "PrivateSurname"
+end
 function UnitIsGhost() return mode == "ghost" end
 function UnitOnTaxi() return mode == "flight" end
 function IsMounted() return mode == "mounted" end
@@ -73,8 +89,12 @@ local first = last()
 assert(db.name == player.name and db.guid == guid and db.realm == "Example" and db.generation == 1)
 assert(first.gap and first.kind == "start" and first.x == 32.15 and first.y == 27.54 and first.mapID == id)
 assert(first.seq == 1 and first.session == clock and first.level == 41)
+assert(type(first.party) == "table" and next(first.party) == nil)
 assert(SLASH_SUNDERCORE1 == "/sundercore" and SLASH_SUNDERCOREATLAS1 == "/scatlas")
-local status = command("")
+local summary = command("")
+assert(summary == "SunderCore • Rowan Tester (level 41) · /sundercore recent · /sundercore help")
+assert(command("   ") == summary)
+local status = command("status")
 assert(status:find("/sundercore recent") and command("help"):find("recent"))
 assert(command("recent"):find("Started in Stranglethorn Vale"))
 do
@@ -163,7 +183,7 @@ assert(status:find("Atlas on") and status:find("1/8192") and status:find("Farms 
 assert(command("farm"):find("Farms unavailable") and command("farms"):find("Enable SunderCore Farms"))
 assert(command("legacy"):find("No progress recorded"))
 assert(command("help"):find("/sundercore farms") and command("help"):find("/scfarms"))
-assert(command("typo") == command("help"))
+assert(command("typo") == "SunderCore • Unknown command. Type /sundercore help.")
 assert(command("atlas"):find("recording on") and last() == first)
 
 -- Here reads the zone at command time, even with no optional Farms addon.
@@ -206,6 +226,7 @@ ForeverFarmScout = {db = {}}
 assert(command("status"):find("Farms unavailable"))
 SlashCmdList.FOREVERFARMSCOUT = function(text) requests[#requests + 1] = text end
 assert(command("status"):find("Farms idle"))
+assert(command("") == summary and #requests == 0)
 ForeverFarmScout.db.active = {}
 assert(command(""):find("Farms recording"))
 ForeverFarmScout.db.active.paused = true
@@ -305,14 +326,63 @@ assert(last().kind == "death" and last().mode == "dead")
 fire("QUEST_TURNED_IN", 585)
 assert(last().questID == 585 and last().questTitle == "Speaking with Nezzliok")
 assert(last().xp == 4006 and last().cap == 101000)
+do
+    -- Group changes are meaningful even while stationary. Ordinary ticks
+    -- and a different order of the same membership add no more snapshots.
+    roster = {"Zinnia", "Briar", "Briar"}
+    fire("GROUP_ROSTER_UPDATE")
+    local joined, reads = last(), rosterReads
+    assert(joined.kind == "move" and table.concat(joined.party, ",") == "Briar,Zinnia")
+    advance()
+    assert(rosterReads == reads and last() == joined)
+    roster = {"Briar", "Zinnia"}
+    fire("GROUP_ROSTER_UPDATE")
+    assert(last() == joined)
+    for _, bad in ipairs({secret, "restricted", "npc", "|Hplayer:Hidden|h", "Name-Realm",
+                          "Player-123-456", "Two Words", string.rep("X", 25)}) do
+        roster = {"Aster", bad}
+        fire("GROUP_ROSTER_UPDATE")
+        assert(last() == joined)
+    end
+    roster = {"Aster", "Briar"}
+    fire("UNIT_NAME_UPDATE", "target")
+    assert(last() == joined)
+    fire("UNIT_NAME_UPDATE", "party2")
+    assert(table.concat(last().party, ",") == "Aster,Briar")
+    roster, raid = {"Briar", "self", "Lark"}, true
+    fire("GROUP_ROSTER_UPDATE")
+    assert(table.concat(last().party, ",") == "Briar,Lark")
+    roster, raid = {}, false
+    fire("GROUP_ROSTER_UPDATE")
+    assert(type(last().party) == "table" and next(last().party) == nil)
+    local standard, unmodified = UnitName, UnitNameUnmodified
+    UnitName, UnitNameUnmodified = function(unit)
+        if unit == "player" then return standard(unit) end
+        return member(unit), "PrivateSurname"
+    end, nil
+    roster = {"Briar"}
+    fire("GROUP_ROSTER_UPDATE")
+    assert(table.concat(last().party, ",") == "Briar")
+    UnitName, UnitNameUnmodified = standard, unmodified
+    local function private(value)
+        if type(value) ~= "table" then return end
+        for key, field in pairs(value) do
+            assert(key ~= "party" and field ~= "Briar" and field ~= "PrivateSurname")
+            private(field)
+        end
+    end
+    private(SunderCoreDB)
+end
 fire("PLAYER_LEAVING_WORLD")
 local saved = last()
+assert(command("") == "SunderCore • Waiting for character data")
 assert(saved.kind == "checkpoint")
 advance()
 fire("PLAYER_LOGOUT")
 assert(saved == last())
 login(true)
 assert(last().kind == "resume" and last().gap and last().session == first.session)
+assert(table.concat(last().party, ",") == "Briar")
 fire("PLAYER_LEAVING_WORLD")
 mode = "instance"
 fire("PLAYER_ENTERING_WORLD", false, false)
@@ -327,20 +397,37 @@ assert(last().kind == "stop")
 advance()
 login(false)
 assert(last().session == clock and last().kind == "start")
+assert(table.concat(last().party, ",") == "Briar")
 SlashCmdList.SUNDERCOREATLAS("off")
 local stopped = last()
+local beforeDisable = rosterReads
+roster = {"Lark"}
+fire("GROUP_ROSTER_UPDATE")
 advance()
 login(true)
 fire("PLAYER_DEAD")
+assert(rosterReads == beforeDisable)
 assert(last() == stopped and db.disabled)
 assert(command("status"):find("Atlas off"))
+assert(command(""):find("Atlas off") and not command(""):find("/8192"))
 SlashCmdList.SUNDERCOREATLAS("on")
 assert(last().kind == "start" and not db.disabled)
+assert(table.concat(last().party, ",") == "Lark")
+roster = {secret}
 advance()
 assert(command("AtLaS OFF"):find("recording off") and last().kind == "stop" and db.disabled)
 advance()
 assert(command("atlas on"):find("recording on") and last().kind == "start" and not db.disabled)
+assert(last().party == nil)
+roster = {"Lark"}
+fire("PLAYER_REGEN_ENABLED")
+assert(table.concat(last().party, ",") == "Lark")
+roster = {}
+fire("GROUP_ROSTER_UPDATE")
+assert(next(last().party) == nil)
+local beforeTicks = rosterReads
 for i = 1, 8200 do map.x = .51 + (i % 2)*.003; advance() end
+assert(rosterReads == beforeTicks and last().party == nil)
 assert(#db.points == 8192 and last().seq == db.seq and db.seq > 8200)
 assert(command("status"):find("8192/8192"))
 local low = db.seq
@@ -373,5 +460,127 @@ assert(SunderCoreDB.characters["Rowan Tester"].level == level)
 fire("PLAYER_LOGOUT")
 assert(SunderCoreAtlasDB == future and future.version == 2 and future.seq == 1 and future.disabled)
 assert(future.points[1] == point and #future.points == 1 and not future.guid and not future.realm)
+
+-- Legacy comparisons are local to a measured recording segment. The timer
+-- fixture drains the login scan before entering the world on purpose.
+do
+    SunderCoreAtlasDB, guid = nil, "Player-Recorder"
+    local scans, amount, target, label, criterion = 0, 3, 20, "Find relics", 125
+    local hardcore, objective, earned, other, already = false, false, false, false, false
+    Constants = { LegacyConsts = { LEGACY_POINTS_TRAIT_CURRENCY_ID = 44 } }
+    C_GameRules = { IsHardcoreActive = function() return hardcore end }
+    C_Traits = { GetTraitCurrencyForAchievement = function(currency, achievement)
+        assert(currency == 44)
+        return achievement == 705 and 0 or 2
+    end }
+    function GetCategoryList() scans = scans + 1; return { 1 } end
+    function GetCategoryInfo() return "Exploration" end
+    function GetCategoryNumAchievements() return 5 end
+    function GetAchievementInfo(_, i)
+        local mine = (i == 2 and earned) or (i == 3 and already) or (i == 5 and earned)
+        local done = i == 3 or (i == 4 and other) or mine
+        return 700 + i, "Trial " .. i, 99, done, nil, nil, nil, "Description", nil, nil, nil, nil, mine
+    end
+    function GetAchievementNumCriteria(n) return n == 701 and 2 or n == 702 and 1 or 0 end
+    function GetAchievementCriteriaInfo(n, index)
+        if n == 702 then return "Visit the camp", 1, earned end
+        if index == 2 then return "", 1, objective end
+        return label, 1, false, amount, target, nil, 1, 100, nil, criterion
+    end
+    advance()
+    login(false)
+    local start, before = last(), scans
+    local account = SunderCoreDB.characters["Rowan Tester"].legacy
+    assert(start.kind == "start" and not start.legacy and account.challenges[701].steps[1].have == 3)
+    amount, objective, earned, already, other = 5, true, true, true, true
+    for i = 1, 50 do fire("CRITERIA_UPDATE") end
+    advance()
+    assert(scans == before and not last().legacy)
+    fire("ACHIEVEMENT_EARNED")
+    assert(scans == before + 1 and not account.challenges[702].steps)
+    amount = 7 -- Final read is fresh even when no more events arrive.
+    fire("PLAYER_LEAVING_WORLD")
+    local checkpoint = last()
+    local changes = checkpoint.legacy.changes
+    assert(checkpoint.kind == "checkpoint" and checkpoint.legacy.mode == "normal")
+    local row = changes[701]
+    assert(row.name == "Trial 1" and not row.completed and row.points == 2 and not row.description)
+    local step = row.steps[1]
+    assert(step.before == 3 and step.after == 7 and step.need == 20 and step.text == label)
+    assert(row.steps[2].before == 0 and row.steps[2].after == 1 and row.steps[2].need == 1)
+    assert(row.steps[2].text == "Objective 2")
+    assert(changes[702].completed and changes[702].steps[1].after == 1)
+    assert(not changes[703] and not changes[704] and not changes[705])
+    assert(account.challenges[701].steps[1].have == 7 and not account.changes and not start.legacy)
+    fire("PLAYER_LOGOUT")
+    assert(last() == checkpoint)
+
+    -- Do not bill an unobserved increase during reload to the resumed segment.
+    advance()
+    amount = 8
+    login(true)
+    assert(last().kind == "resume" and last().session == start.session and not last().legacy)
+    advance()
+    fire("PLAYER_LEAVING_WORLD")
+    assert(next(last().legacy.changes) == nil and changes[701].steps[1].after == 7)
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    advance()
+    amount = 9
+    command("atlas off")
+    assert(last().kind == "stop" and last().legacy.changes[701].steps[1].before == 8)
+    local stopped = last()
+    amount = 13
+    fire("RECEIVED_ACHIEVEMENT_LIST")
+    advance()
+    assert(last() == stopped and stopped.legacy.changes[701].steps[1].after == 9)
+    command("atlas on")
+    advance()
+    amount = 15
+    fire("CRITERIA_UPDATE")
+    fire("PLAYER_CAMPING")
+    fire("PLAYER_LOGOUT")
+    step = last().legacy.changes[701].steps[1]
+    assert(last().kind == "stop" and step.before == 13 and step.after == 15)
+
+    local function unmeasured(change)
+        advance()
+        login(false)
+        advance()
+        change()
+        fire("CRITERIA_UPDATE")
+        fire("PLAYER_LOGOUT")
+        assert(last().kind == "checkpoint" and last().legacy == nil)
+    end
+    amount = secret
+    unmeasured(function() amount = 16 end) -- Only one readable endpoint.
+    unmeasured(function() amount = secret end) -- Never use the planner's saved counters.
+    amount = 16
+    unmeasured(function() amount, target = 17, 25 end)
+    unmeasured(function() amount, label = 18, "Different objective" end)
+    unmeasured(function() amount, criterion = 19, 126 end)
+    unmeasured(function()
+        amount = 2
+        fire("RECEIVED_ACHIEVEMENT_LIST")
+        amount = 19 -- A reset followed by recovery must not appear as a gain.
+    end)
+    unmeasured(function() hardcore = true end)
+    unmeasured(function() guid = "Player-Other" end)
+    guid = "Player-Recorder"
+    advance()
+    login(false)
+    amount = 20
+    fire("PLAYER_LOGOUT")
+    assert(last().legacy.mode == "hardcore" and last().legacy.changes[701].steps[1].before == 19)
+    C_GameRules = nil
+    unmeasured(function() amount = 21 end)
+    assert(SunderCoreDB.characters["Rowan Tester"].legacy.mode == "hardcore")
+
+    -- An oversized delta is unavailable rather than a misleading partial count.
+    C_GameRules = { IsHardcoreActive = function() return true end }
+    objective = false
+    function GetAchievementNumCriteria(n) return n == 701 and 129 or 0 end
+    function GetAchievementCriteriaInfo(_, i) return "Objective " .. i, 1, objective end
+    unmeasured(function() objective = true end)
+end
 print = output
 print("SunderCore Atlas recorder tests passed")

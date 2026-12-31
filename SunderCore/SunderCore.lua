@@ -3,11 +3,12 @@ local frame = CreateFrame("Frame")
 local current, active, pendingDrop, loginRetries
 local staleMapID, pendingInstance, zoneRetries
 local pendingItems = {}
-local worn, slotChanges, gearReady
+local worn, slotChanges, gearReady, gearComplete
 local JOURNAL_LIMIT = 500
 local RUN_LIMIT, RESUME_SECONDS = 64, 3600
 local report, insideSince, runXP, pull, dead, resumed
 local atlas = {}
+local legacySegment
 
 -- Some Forever APIs can return restricted values, particularly in combat.
 local function plain(value)
@@ -290,7 +291,7 @@ local function reportName(value)
 end
 
 -- Match only localized system lines for our own loot. Never persist chat,
--- player names or links. Look up item details from the numeric ID alone.
+-- player names or links from those lines. Look up items by numeric ID alone.
 local function systemPattern(format)
     if type(format) ~= "string" then return end
     format = format:gsub("%%[12]%$", "%%")
@@ -436,6 +437,7 @@ do
     local LIMIT = 8192
     local owner, db, session, last, inWorld, afterReload, leaving
     local warned
+    local lastParty, pendingParty
 
     local function bind()
         if not current or not current.name then return end
@@ -507,7 +509,48 @@ do
         last = point
     end
 
-    function atlas.sample(kind, id)
+    -- Read only the party and raid unit tokens. Forever returns the surname
+    -- separately. Keep just the first name, and never guess at a partial list.
+    local function partyNames()
+        local inside, kind = read(IsInInstance)
+        if inside == nil or (inside and kind ~= "party" and kind ~= "raid") then return end
+        local size, grouped = read(GetNumGroupMembers), read(IsInGroup)
+        if size == 0 and grouped == false then return {} end
+        local raid = read(IsInRaid)
+        if grouped ~= true or type(raid) ~= "boolean" or not positiveInteger(size)
+            or size < 2 or size > (raid and 40 or 5) then return end
+        local names, seen, selfFound = {}, {}, false
+        for index = 1, (raid and size or size - 1) do
+            local unit = (raid and "raid" or "party") .. index
+            local self = false
+            if raid then
+                self = read(UnitIsUnit, unit, "player")
+                if type(self) ~= "boolean" then return end
+            end
+            if self then
+                if selfFound then return end
+                selfFound = true
+            else
+                if read(UnitIsPlayer, unit) ~= true then return end
+                -- Use the regular API only on clients lacking the unmodified
+                -- name function. Never retry restricted values through it.
+                local name = knownText(read(UnitNameUnmodified or UnitName, unit))
+                if not name or #name > 64 or name:find("[^a-zA-Z\128-\255]") then return end
+                local _, length = name:gsub("[^\128-\191]", "")
+                if length < 1 or length > 24 then return end
+                local key = name:lower()
+                if not seen[key] then
+                    seen[key] = true
+                    names[#names + 1] = name
+                end
+            end
+        end
+        if raid and not selfFound then return end
+        table.sort(names)
+        return names
+    end
+
+    function atlas.sample(kind, id, checkParty, legacy)
         if not inWorld or not active or not bind() or db.disabled then return end
         local at = now()
         if not session then
@@ -518,7 +561,21 @@ do
                 and positiveInteger(prev.at) and prev.at >= prev.session
                 and at >= prev.at and at - prev.at <= 300 and prev.kind ~= "stop"
             session, afterReload = resume and prev.session or at, nil
+            legacySegment = nil
             if not kind then kind = resume and "resume" or "start" end
+            lastParty, checkParty = nil, true
+        end
+        if not legacySegment and kind ~= "checkpoint" and kind ~= "stop" then
+            atlas.beginLegacy()
+        end
+        local party
+        if checkParty then
+            local names = partyNames()
+            pendingParty = not names
+            if names then
+                local key = table.concat(names, " ")
+                if key ~= lastParty then party, lastParty = names, key end
+            end
         end
         local zone = current.zone or knownText(read(GetRealZoneText))
         local mapID, x, y = read(position)
@@ -532,7 +589,7 @@ do
         if x and last and last.x and not changed then
             distance = (last.x - x)^2 + (last.y - y)^2
         end
-        if not kind and last and not changed and mode == last.mode and area == last.area
+        if not kind and not party and last and not changed and mode == last.mode and area == last.area
             and (x ~= nil) == (last.x ~= nil) and distance < 0.01 then return end
         -- A 6% jump within one tick is normally a hearth or a teleport.
         -- Never interpolate across a missing location, load, or long pause.
@@ -541,7 +598,7 @@ do
         local point = { at = math.max(at, session, last and last.at or 0),
             kind = kind or (changed and "zone" or "move"), gap = gap or nil,
             zone = zone, area = area, mapID = mapID, x = x, y = y, mode = mode,
-            instanceID = current.instanceID, level = current.level }
+            instanceID = current.instanceID, level = current.level, party = party, legacy = legacy }
         local xp, cap = read(UnitXP, "player"), positiveInteger(read(UnitXPMax, "player"))
         if cap and (xp == 0 or positiveInteger(xp)) and xp <= cap
             and read(UnitLevel, "player") == current.level and kind ~= "level" then
@@ -559,17 +616,26 @@ do
     function atlas.enter(reload)
         if not session then afterReload = reload == true end
         inWorld, leaving = true, nil
-        atlas.sample()
+        atlas.sample(nil, nil, true)
+    end
+    function atlas.retryParty()
+        if pendingParty then atlas.sample(nil, nil, true) end
     end
     function atlas.leave()
-        atlas.sample(leaving and "stop" or "checkpoint")
+        atlas.sample(leaving and "stop" or "checkpoint", nil, nil, atlas.finishLegacy())
         inWorld = false
     end
     function atlas.quitting(value) leaving = value end
 
-    function atlas.status()
+    function atlas.state()
         if not inWorld or not db or owner ~= current then return "unavailable" end
-        return (db.disabled and "off" or "on") .. " (" .. #db.points .. "/" .. LIMIT .. ")"
+        return db.disabled and "off" or "on"
+    end
+
+    function atlas.status()
+        local state = atlas.state()
+        if state == "unavailable" then return state end
+        return state .. " (" .. #db.points .. "/" .. LIMIT .. ")"
     end
 
     if C_Timer and C_Timer.NewTicker then
@@ -583,7 +649,7 @@ do
         end
         local cmd = message:lower():match("^%s*(.-)%s*$")
         if cmd == "off" and not db.disabled then
-            atlas.sample("stop")
+            atlas.sample("stop", nil, nil, atlas.finishLegacy())
             db.disabled, last, session, afterReload = true, nil, nil, nil
         elseif cmd == "on" and db.disabled then
             db.disabled = nil
@@ -642,7 +708,7 @@ local function profile(settled)
         if #current.journal == 0 and current.seen and current.level and knownText(current.zone) then
             record(current, "start", current.seen)
         end
-        worn, slotChanges, gearReady = {}, {}, false
+        worn, slotChanges, gearReady, gearComplete = {}, {}, false, false
     else
         if not current.guid then current.guid = knownText(read(UnitGUID, "player")) end
         if not current.realm then current.realm = knownText(read(GetRealmName)) end
@@ -789,17 +855,92 @@ local function barberEvent(event, success)
     end
 end
 
+-- Forever's TransmogLocationMixin:GetData() uses the inventory slot ID.
+-- The equipped source is independent of pending changes in the wardrobe.
+local function appliedLook(slot)
+    local info = visible(C_Transmog.GetSlotVisualInfo({
+        slotID = slot, type = Enum and Enum.TransmogType and Enum.TransmogType.Appearance or 0,
+        modification = Enum and Enum.TransmogModification and Enum.TransmogModification.Main or 0,
+    }))
+    if type(info) ~= "table" or (issecrettable and issecrettable(info)) then return end
+    local source = visible(info.appliedSourceID)
+    if source == 0 then return true end
+    if not positiveInteger(source) then return end
+    local collection = C_TransmogCollection
+    local hidden = read(collection and collection.IsAppearanceHiddenVisual, source)
+    if hidden == nil and (visible(info.pendingSourceID) or 0) == 0 and not visible(info.hasUndo) then
+        hidden = visible(info.isHideVisual)
+    end
+    if hidden == true then return true, { hidden = true } end
+    if source == visible(info.baseSourceID) then return true end
+
+    local id = positiveInteger(read(C_Transmog.GetItemIDForSource, source))
+        or positiveInteger(read(collection and collection.GetSourceItemID, source))
+    local icon = positiveInteger(read(collection and collection.GetSourceIcon, source))
+    local look = { sourceID = source, itemID = id, icon = icon }
+    if id then
+        local name, _, quality = read(C_Item and C_Item.GetItemInfo or GetItemInfo, id)
+        look.name = reportName(name)
+        if quality == 0 or (positiveInteger(quality) and quality <= 8) then look.quality = quality end
+        look.icon = icon or positiveInteger(read(C_Item and C_Item.GetItemIconByID or GetItemIcon, id))
+        if not name then pendingItems[id] = true end
+    end
+    return true, look
+end
+
+local function equippedID(slot, link)
+    return read(GetInventoryItemID, "player", slot)
+        or (type(link) == "string" and tonumber(link:match("item:(%d+)")))
+end
+
+-- Only the current equipment snapshot owns cosmetic data. Never annotate
+-- a slot retained from an incomplete gear read, or a cached journal item.
+local function captureTransmog(player, teardown)
+    if not (gearComplete and C_Transmog and C_Transmog.GetSlotVisualInfo and positiveInteger(player.gearSeen)) then return end
+    local looks, confirmed, partial = {}, false, false
+    for _, item in ipairs(player.equipment or {}) do
+        local slot = item.slot
+        if slot ~= 2 and (slot < 11 or slot > 14) then
+            local ok, look = read(appliedLook, slot)
+            if ok then
+                confirmed, looks[slot] = true, look
+                if look and not (look.itemID or look.hidden) then partial = true end
+            else
+                partial = true
+            end
+        end
+    end
+    -- Commit only after all visual reads. A partial logout read must not
+    -- replace an outfit we already saved for this equipment.
+    if not confirmed or (teardown and partial and player.transmogSeen) then return end
+    if teardown then player.gearSeen = now() end
+    for _, item in ipairs(player.equipment) do item.transmog = looks[item.slot] end
+    player.transmogSeen, player.transmogPartial = player.gearSeen, partial or nil
+    return true
+end
+
+local capture
 SLASH_SUNDERCORELOOK1 = "/sclook"
 SlashCmdList.SUNDERCORELOOK = function()
     if not samePlayer(current) then
         print("SunderCore • Try /sclook again after loading or combat.")
-    elseif captureLook(current) then
+        return
+    end
+    if captureLook(current) then
         print("SunderCore • Appearance captured. Use /reload to sync.")
     elseif current.appearance and next(current.appearance.choices) then
         print("SunderCore • Saved appearance retained. Reopen the barber chair to refresh it.")
     else
         local status = current.appearance and "Body type saved. " or ""
         print("SunderCore • " .. status .. "Sit in a barber chair once, then leave and /reload. No changes needed.")
+    end
+    if capture(true) then
+        local count = 0
+        for _, item in ipairs(current.equipment) do
+            if item.transmog then count = count + 1 end
+        end
+        print("SunderCore • Transmog saved for " .. count .. (count == 1 and " slot" or " slots")
+            .. (current.transmogPartial and " (partial)." or "."))
     end
 end
 
@@ -1065,7 +1206,14 @@ SLASH_SUNDERCORE1 = "/sundercore"
 SlashCmdList.SUNDERCORE = function(message)
     local word, rest = (message or ""):match("^%s*(%S*)%s*(.-)%s*$")
     word = word:lower()
-    if word == "" or word == "status" then
+    if word == "" then
+        if not active or not current then return print("SunderCore • Waiting for character data") end
+        local summary = current.name .. " (level " .. current.level .. ")"
+        local travel, farm = atlas.state(), farmStatus()
+        if travel ~= "on" then summary = summary .. " · Atlas " .. travel end
+        if farm == "recording" or farm == "paused" then summary = summary .. " · Farms " .. farm end
+        print("SunderCore • " .. summary .. " · /sundercore recent · /sundercore help")
+    elseif word == "status" then
         local player = active and current
         local overview = player and (player.name .. " (level " .. player.level .. ") · Journal "
             .. #player.journal .. "/" .. JOURNAL_LIMIT) or "Waiting for character data"
@@ -1087,12 +1235,12 @@ SlashCmdList.SUNDERCORE = function(message)
         local handle = SlashCmdList.FOREVERFARMSCOUT
         if type(handle) == "function" then handle(rest)
         else print("SunderCore • Farms unavailable. Enable SunderCore Farms in AddOns.") end
+    elseif word == "help" then
+        print("SunderCore • /sundercore recent [1-10] · status · atlas [on|off] · look · legacy")
+        print("Journal • /sundercore find level [number] · /sundercore find run Shadowfang")
+        print("Farms • /sundercore farms here for local spots · /scfarms for the optional planner")
     else
-        print("SunderCore • /sundercore status, recent [1-10], atlas [on|off], look, legacy, farms [command]")
-        print("SunderCore • /sundercore recent shows highlights. Add a number for individual entries.")
-        print("SunderCore • /sundercore find level [number] or /sundercore find run Shadowfang for up to three visits.")
-        print("SunderCore Farms • /sundercore farms here lists guides and recorded spots in your current zone.")
-        print("SunderCore Farms • /sundercore farms or /scfarms opens the optional finder. /scfarms start [spot] starts a session.")
+        print("SunderCore • Unknown command. Type /sundercore help.")
     end
 end
 
@@ -1127,8 +1275,7 @@ local function gear()
     pendingItems = {}
     for slot = 1, 19 do
         local link = read(GetInventoryItemLink, "player", slot)
-        local id = read(GetInventoryItemID, "player", slot)
-        if not id and link then id = tonumber(link:match("item:(%d+)")) end
+        local id = equippedID(slot, link)
         if id and id > 0 then
             local key = link or id
             local name, _, quality, level = read(C_Item and C_Item.GetItemInfo or GetItemInfo, key)
@@ -1190,6 +1337,7 @@ local function observeGear(player, settled)
             -- A bare inventory notification can arrive with no ID or link.
             if change == "check" then slotChanges[slot] = "missing" end
             new, complete = previous[slot], false
+            if new then new.transmog = nil end
             worn[slot] = old
         elseif old and new and old.itemID == new.itemID then
             -- Fill in the name of a newly equipped item when it becomes cached.
@@ -1216,8 +1364,33 @@ local function observeGear(player, settled)
         if new then equipped[#equipped + 1] = new end
     end
     player.equipment = equipped
-    if complete then player.gearSeen = player.seen end
+    gearComplete = complete
     if settled then gearReady = true end
+    player.transmogSeen, player.transmogPartial = nil, nil
+    if complete then
+        player.gearSeen = player.seen
+        return captureTransmog(player)
+    end
+end
+
+-- A final inventory notification can arrive just before camping, with no
+-- time for the delayed refresh. A new ID confirms a change. A blank read
+-- during logout alone cannot confirm a removal.
+local function finishGear(camping)
+    if not samePlayer(current) then return end
+    local expected, missing = {}, false
+    for _, item in ipairs(current.equipment or {}) do expected[item.slot] = item.itemID end
+    for slot = 1, 19 do
+        local id = positiveInteger(equippedID(slot, read(GetInventoryItemLink, "player", slot)))
+        if id ~= expected[slot] then
+            if id then
+                if camping then observeGear(current) end
+                return
+            end
+            missing = true
+        end
+    end
+    if not missing then captureTransmog(current, true) end
 end
 
 -- Legacy is read-only. Each section is built off to the side under read()
@@ -1236,7 +1409,7 @@ local function legacyMode(previous)
     else
         return previous and previous.mode or "normal"
     end
-    if type(hardcore) == "boolean" then return hardcore and "hardcore" or "normal" end
+    if type(hardcore) == "boolean" then return hardcore and "hardcore" or "normal", true end
 end
 
 local function legacyLabel(config, node)
@@ -1320,12 +1493,12 @@ local function legacyBuild(c, old)
     return perks, spent, unspent, cap
 end
 
-local function legacySteps(id)
+local function legacySteps(id, measured)
     local count = nonnegative(GetAchievementNumCriteria(id))
     if not count then return end
     local steps = {}
     for i = 1, count do
-        local text, _, done, have, need, _, flags = GetAchievementCriteriaInfo(id, i)
+        local text, kind, done, have, need, _, flags, asset, _, criterion = GetAchievementCriteriaInfo(id, i)
         if type(visible(done)) ~= "boolean" then return end
         local step = { text = knownText(visible(text)) or "", done = done }
         local bar = EVALUATION_TREE_FLAG_PROGRESS_BAR or 1
@@ -1333,20 +1506,27 @@ local function legacySteps(id)
             (not bit or not visible(flags) or bit.band(flags, bar) == bar) then
             step.have, step.need = math.min(have, need), need
         end
+        -- Labels may be empty or repeated. Keep the available criterion
+        -- identifiers in memory only, separate from both saved tables.
+        if measured then
+            measured.keys[step] = { kind = plain(kind), asset = plain(asset), id = plain(criterion) }
+        end
         steps[i] = step
     end
     return steps
 end
 
-local function legacyChallenges(c, old)
+local function legacyChallenges(c, old, segment)
     local currency = positiveInteger(visible(c.LEGACY_POINTS_TRAIT_CURRENCY_ID))
     if not currency then return end
     local rows = {}
+    local measured = segment and { rows = rows, keys = {}, finished = {} }
     for _, categoryID in ipairs(visible(GetCategoryList())) do
         local category = knownText(visible(GetCategoryInfo(visible(categoryID))))
         local total, complete, remaining = GetCategoryNumAchievements(categoryID)
         local count = nonnegative(total)
         if not count and nonnegative(complete) and nonnegative(remaining) then count = complete + remaining end
+        if not count then measured = nil end
         for i = 1, count or 0 do
             local id, name, _, done, _, _, _, description, _, _, _, _, mine = GetAchievementInfo(categoryID, i)
             id = positiveInteger(visible(id))
@@ -1358,8 +1538,22 @@ local function legacyChallenges(c, old)
                 -- Account credit can come from another alt. Keep personal credit
                 -- separate, and omit criteria once this character finished them.
                 if type(visible(mine)) == "boolean" then row.mine = mine end
-                if not (done and row.mine) then row.steps = read(legacySteps, id) end
+                if not (done and row.mine) then
+                    row.steps = read(legacySteps, id, measured)
+                    if not done and (not row.steps or row.mine) then measured = nil end
+                elseif measured and segment.first then
+                    -- Completion may remove criteria. Only an actual final
+                    -- read of the same objectives can supply their counts.
+                    local initial = segment.first.rows[id]
+                    if initial and not initial.done and #initial.steps > 0 then
+                        local steps = read(legacySteps, id, measured)
+                        if steps and #steps == #initial.steps then measured.finished[id] = steps end
+                    end
+                end
+                if segment and done and not row.mine then segment.other[id] = true end
                 rows[id] = row
+            elseif points or not id then
+                measured = nil
             end
         end
     end
@@ -1370,7 +1564,59 @@ local function legacyChallenges(c, old)
         if not (row.done and row.mine) and previous.steps and
             (not row.steps or #row.steps < #previous.steps) then return end
     end
-    return rows
+    return rows, measured
+end
+
+-- The account planner retains the latest scan. Atlas compares two fresh
+-- reads only, and writes neither scan into its rolling position history.
+local function legacyText(text, limit, fallback)
+    if #text > limit or text:find("[|<>%c]") or text:find("Player%-") or not text:find("%S") then
+        return fallback
+    end
+    return text
+end
+
+local function legacyChanges(first, final, other)
+    local changes, count, gains = {}, 0, 0
+    for id in pairs(final.rows) do if not first.rows[id] then return end end
+    for id, old in pairs(first.rows) do
+        local row = final.rows[id]
+        if not row or old.name ~= row.name or old.category ~= row.category or old.points ~= row.points
+            or (old.done and not row.done) or (old.mine and not row.mine) then return end
+        -- A prior account award, or an award earned elsewhere, cannot be
+        -- credited here even if the character's criteria subsequently fill in.
+        if not old.done and not other[id] and (not row.done or row.mine) then
+            local completed = row.done and row.mine or nil
+            local steps = {}
+            local currentSteps = row.steps or final.finished[id]
+            if currentSteps then
+                if #old.steps ~= #currentSteps then return end
+                for index, step in ipairs(currentSteps) do
+                    local previous = old.steps[index]
+                    local a, b = first.keys[previous], final.keys[step]
+                    if a.id ~= b.id or a.kind ~= b.kind or a.asset ~= b.asset
+                        or previous.text ~= step.text or previous.need ~= step.need
+                        or (previous.done and not step.done) then return end
+                    local before = previous.have or (previous.done and 1 or 0)
+                    local after = step.have or (step.done and 1 or 0)
+                    if after < before then return end
+                    if after > before then
+                        gains = gains + 1
+                        if gains > 128 or index > 256 then return end
+                        steps[index] = { text = legacyText(step.text, 256, "Objective " .. index),
+                            before = before, after = after, need = step.need or 1 }
+                    end
+                end
+            end
+            if completed or next(steps) then
+                count = count + 1
+                if count > 64 or row.points > 100 then return end
+                changes[id] = { name = legacyText(row.name, 128, "Challenge " .. id),
+                    completed = completed, points = row.points, steps = steps }
+            end
+        end
+    end
+    return changes
 end
 
 local legacyEvents = {
@@ -1380,12 +1626,16 @@ local legacyEvents = {
 }
 local legacyOwner, legacyQueued, buildPending, challengesPending, criteriaChanged
 
-local function captureLegacy()
-    if not (buildPending or challengesPending or criteriaChanged) or not samePlayer(current) then return end
+local function captureLegacy(ending)
+    local segment = legacySegment
+    local compare = ending and segment and segment.first and not segment.invalid
+    if not (buildPending or challengesPending or criteriaChanged or compare) or not samePlayer(current) then return end
     local c = Constants and Constants.LegacyConsts
+    if not c then return end
     local db, at, updated = current.legacy, now(), false
-    local mode = c and read(legacyMode, db)
+    local mode, measuredMode = read(legacyMode, db)
     if not mode then return end
+    if segment and segment.mode and segment.mode ~= mode then segment.invalid = true end
     if not db or db.mode ~= mode then db = { version = 1, mode = mode } end
     local firstScan = legacyOwner ~= current
     if buildPending then
@@ -1400,14 +1650,32 @@ local function captureLegacy()
         end
         buildPending = firstScan and not perks
     end
-    if challengesPending or criteriaChanged then
-        local rows = read(legacyChallenges, c, db.challenges)
+    local progress
+    if challengesPending or criteriaChanged or compare then
+        local rows, measured = read(legacyChallenges, c, db.challenges, segment)
         if rows then db.challenges, db.challengesAt, updated = rows, at, true end
+        if segment and segment.owner == current and not segment.invalid and measuredMode and measured then
+            if not segment.first then
+                segment.first, segment.mode = measured, mode
+            else
+                local changes = legacyChanges(segment.last, measured, segment.other)
+                if at < segment.at or not changes then
+                    -- Do not count a recovery after a reset as new progress.
+                    segment.invalid = true
+                elseif ending then
+                    if segment.first ~= segment.last then
+                        changes = legacyChanges(segment.first, measured, segment.other)
+                    end
+                    if changes then progress = { mode = mode, changes = changes } end
+                end
+            end
+            segment.last, segment.at = measured, at
+        end
         challengesPending = firstScan and not rows
     end
     if updated then db.at, current.legacy = at, db end
     legacyOwner, criteriaChanged = current, nil
-    return buildPending or challengesPending
+    return buildPending or challengesPending, progress
 end
 
 local function queueLegacy(build, challenges)
@@ -1423,7 +1691,26 @@ local function queueLegacy(build, challenges)
     end)
 end
 
-local function capture(withGear, withZone, settled)
+function atlas.beginLegacy()
+    legacySegment = { owner = current, other = {} }
+    if not (Constants and Constants.LegacyConsts) then return end
+    -- Join the login scan. Re-enabling or returning from a loading screen
+    -- needs a fresh baseline, even if the account planner is up to date.
+    if legacyOwner == current and not read(InCombatLockdown) then
+        challengesPending = true
+        captureLegacy()
+    else
+        queueLegacy(false, true)
+    end
+end
+
+function atlas.finishLegacy()
+    local _, progress = captureLegacy(true)
+    legacySegment = nil
+    return progress
+end
+
+capture = function(withGear, withZone, settled)
     if not active then return end
     local player = profile(settled)
     if withZone then saveZone() end
@@ -1438,7 +1725,7 @@ local function capture(withGear, withZone, settled)
         captureLook(player)
     end
     player.stats = stats()
-    if withGear then observeGear(player, settled) end
+    if withGear then return observeGear(player, settled) end
 end
 
 -- Coalesce bursts of stat events. Equipment changes are also read immediately
@@ -1474,9 +1761,10 @@ for event in pairs(legacyEvents) do pcall(frame.RegisterEvent, frame, event) end
 for _, event in ipairs({
     "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT",
     "PLAYER_CAMPING", "PLAYER_QUITING", "LOGOUT_CANCEL", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED",
-    "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "PLAYER_MONEY",
+    "PLAYER_REGEN_ENABLED", "PLAYER_LEVEL_UP", "PLAYER_XP_UPDATE", "PLAYER_MONEY", "UNIT_NAME_UPDATE",
     "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_UPDATE_RESTING",
     "HEARTHSTONE_BOUND", "UPDATE_EXHAUSTION", "COMBAT_RATING_UPDATE",
+    "TRANSMOGRIFY_SUCCESS", "TRANSMOG_DISPLAYED_OUTFIT_CHANGED", "TRANSMOGRIFY_CLOSE",
     "BARBER_SHOP_OPEN", "BARBER_SHOP_CLOSE", "BARBER_SHOP_COST_UPDATE",
     "BARBER_SHOP_FORCE_CUSTOMIZATIONS_UPDATE", "BARBER_SHOP_RESULT", "BARBER_SHOP_APPEARANCE_APPLIED",
 }) do
@@ -1493,7 +1781,7 @@ frame:SetScript("OnEvent", function(_, event, arg, success, difficulty, size, re
     if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         -- Unit and inventory APIs can already return empty data during teardown.
         if active then
-            captureLegacy()
+            finishGear(false)
             visit(current)
             pauseRun()
             atlas.leave()
@@ -1522,9 +1810,19 @@ frame:SetScript("OnEvent", function(_, event, arg, success, difficulty, size, re
     elseif runEvents[event] then
         if event == "PLAYER_DEAD" then atlas.sample("death") end
         if event == "QUEST_TURNED_IN" and positiveInteger(plain(arg)) then atlas.sample("quest", arg) end
+        if event == "GROUP_ROSTER_UPDATE" then atlas.sample(nil, nil, true) end
         runEvent(event, plain(arg), plain(success), plain(result))
+    elseif event == "UNIT_NAME_UPDATE" then
+        local unit = plain(arg)
+        if type(unit) == "string" and (unit:match("^party%d$") or unit:match("^raid%d+$")) then
+            atlas.retryParty()
+        end
     elseif event:find("^BARBER_SHOP_") then
         barberEvent(event, plain(arg))
+    elseif event == "TRANSMOGRIFY_SUCCESS" or event == "TRANSMOG_DISPLAYED_OUTFIT_CHANGED"
+        or event == "TRANSMOGRIFY_CLOSE" then
+        if samePlayer(current) then capture(true) end
+        later(true)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if plain(success) then resolveLoot(positiveInteger(plain(arg))) end
         if plain(success) and pendingItems[plain(arg)] then later(true) end
@@ -1539,10 +1837,14 @@ frame:SetScript("OnEvent", function(_, event, arg, success, difficulty, size, re
         end
         capture(true, event == "PLAYER_REGEN_ENABLED")
         later(true, event == "PLAYER_REGEN_ENABLED")
-        if event == "PLAYER_REGEN_ENABLED" then queueLegacy() end
+        if event == "PLAYER_REGEN_ENABLED" then
+            atlas.retryParty()
+            queueLegacy()
+        end
     elseif event == "PLAYER_CAMPING" or event == "PLAYER_QUITING" then
         atlas.quitting(true)
-        capture(true, true)
+        capture(false, true)
+        finishGear(true)
         captureLegacy()
     elseif event == "LOGOUT_CANCEL" then
         atlas.quitting(false)

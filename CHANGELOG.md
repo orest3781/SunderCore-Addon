@@ -1,5 +1,21 @@
 # Release history
 
+## v1.12.0
+
+**Transmog in the private Armory** shows applied appearances and hidden slots alongside your equipped gear. Stats and journal milestones still follow the items you equip. If WoW stops reporting appearances during logout, SunderCore keeps the last confirmed outfit for that gear.
+
+**Upgrading from 1.9.0?** New recordings also include Legacy challenge progress and the first names of party or raid members in your private session recap. Atlas is on by default. Use `/scatlas off` to pause travel and group recording for a character. The addon itself uploads nothing.
+
+**Install or update** — [Back up your saves](https://github.com/orest3781/SunderCore-Addon/blob/v1.12.0/docs/player-guide.md#back-up-or-upgrade), close WoW Forever and extract **SunderCore-1.12.0.zip** into `_forever_/Interface/AddOns/`. Enter the world and type `/sundercore status` to check recording. Once your gear loads, use `/reload` or log out to save your first look.
+
+The separate local companion displays the recap and Armory. Choose **Transmog** below your portrait to view the saved outfit. The portrait itself may show an older look.
+
+## v1.11.0
+
+**Challenge progress in Recap** tracks changed Legacy objectives and confirmed completions automatically with each private recording. The companion shows the gains beneath your session story. The full account checklist and planner now live under **All challenges & builds**.
+
+Use `/reload` to load the update if WoW is already open. Keep recording enabled and log out or reload after playing to save the measurements. Older recordings stay intact.
+
 ## gold-v1.4.0
 
 **Remember This Lot** keeps the cost of your auction between visits. Sundercore Gold is the optional TradeSkillMaster companion for WoW Forever. The [SunderCore journal](https://github.com/orest3781/SunderCore-Addon/releases/tag/v1.9.0) installs separately.
