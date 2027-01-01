@@ -1,5 +1,16 @@
 # Release history
 
+## v1.12.1
+
+**Session XP after reloads and logout**
+
+WoW can stop reporting XP just before it saves your character. SunderCore now keeps the last confirmed XP reading for the current session and level so the recap can show your full gain after `/reload` or logout.
+
+- XP updates count even when you stand still or earn XP in combat.
+- A level change, an unreadable XP update or a new recording clears the previous reading. If SunderCore cannot confirm the final XP, the recap can still show a partial gain.
+
+**Update** — [Back up your saves](https://github.com/orest3781/SunderCore-Addon/blob/v1.12.1/docs/player-guide.md#back-up-or-upgrade), close WoW Forever and extract **SunderCore-1.12.1.zip** into `_forever_/Interface/AddOns/`. Existing saves stay compatible.
+
 ## v1.12.0
 
 **Transmog in the private Armory** shows applied appearances and hidden slots alongside your equipped gear. Stats and journal milestones still follow the items you equip. If WoW stops reporting appearances during logout, SunderCore keeps the last confirmed outfit for that gear.

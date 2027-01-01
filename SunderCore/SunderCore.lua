@@ -550,6 +550,35 @@ do
         return names
     end
 
+    -- Unit APIs can disappear before the final save. Keep only a complete
+    -- bar observed in this recording, never the account's previous save.
+    local barLevel, barXP, barCap
+    local function sampleXP(kind)
+        local level = positiveInteger(read(UnitLevel, "player"))
+        local xp, cap = read(UnitXP, "player"), positiveInteger(read(UnitXPMax, "player"))
+        if kind ~= "level" and level and level == current.level and cap
+            and (xp == 0 or positiveInteger(xp)) and xp <= cap then
+            barLevel, barXP, barCap = level, xp, cap
+        elseif (kind == "checkpoint" or kind == "stop") and barLevel and barLevel == current.level
+            and (not level or level == barLevel) and (not cap or cap == barCap)
+            and (xp == nil or xp == barXP or (not level and not cap and xp == 0)) then
+            return barXP, barCap
+        else
+            barLevel, barXP, barCap = nil
+        end
+        return barXP, barCap
+    end
+
+    function atlas.xpChanged(levelUp)
+        -- XP events can arrive in combat or while standing still, when
+        -- neither the profile nor the route gains another saved point.
+        if levelUp then
+            barLevel, barXP, barCap = nil
+        elseif session and inWorld and owner == current then
+            sampleXP()
+        end
+    end
+
     function atlas.sample(kind, id, checkParty, legacy)
         if not inWorld or not active or not bind() or db.disabled then return end
         local at = now()
@@ -561,6 +590,7 @@ do
                 and positiveInteger(prev.at) and prev.at >= prev.session
                 and at >= prev.at and at - prev.at <= 300 and prev.kind ~= "stop"
             session, afterReload = resume and prev.session or at, nil
+            barLevel, barXP, barCap = nil
             legacySegment = nil
             if not kind then kind = resume and "resume" or "start" end
             lastParty, checkParty = nil, true
@@ -589,6 +619,7 @@ do
         if x and last and last.x and not changed then
             distance = (last.x - x)^2 + (last.y - y)^2
         end
+        local xp, cap = sampleXP(kind)
         if not kind and not party and last and not changed and mode == last.mode and area == last.area
             and (x ~= nil) == (last.x ~= nil) and distance < 0.01 then return end
         -- A 6% jump within one tick is normally a hearth or a teleport.
@@ -599,11 +630,7 @@ do
             kind = kind or (changed and "zone" or "move"), gap = gap or nil,
             zone = zone, area = area, mapID = mapID, x = x, y = y, mode = mode,
             instanceID = current.instanceID, level = current.level, party = party, legacy = legacy }
-        local xp, cap = read(UnitXP, "player"), positiveInteger(read(UnitXPMax, "player"))
-        if cap and (xp == 0 or positiveInteger(xp)) and xp <= cap
-            and read(UnitLevel, "player") == current.level and kind ~= "level" then
-            point.xp, point.cap = xp, cap
-        end
+        point.xp, point.cap = xp, cap
         if kind == "quest" then
             point.questID = id
             point.questTitle = knownText(read(C_QuestLog and C_QuestLog.GetTitleForQuestID, id))
@@ -624,8 +651,12 @@ do
     function atlas.leave()
         atlas.sample(leaving and "stop" or "checkpoint", nil, nil, atlas.finishLegacy())
         inWorld = false
+        barLevel, barXP, barCap = nil
     end
-    function atlas.quitting(value) leaving = value end
+    function atlas.quitting(value)
+        leaving = value
+        if value and session and inWorld and owner == current then sampleXP("stop") end
+    end
 
     function atlas.state()
         if not inWorld or not db or owner ~= current then return "unavailable" end
@@ -1849,6 +1880,7 @@ frame:SetScript("OnEvent", function(_, event, arg, success, difficulty, size, re
     elseif event == "LOGOUT_CANCEL" then
         atlas.quitting(false)
     elseif event == "PLAYER_LEVEL_UP" then
+        atlas.xpChanged(true)
         local level = positiveInteger(plain(arg))
         advanceLevel(current, level)
         trackXP(level)
@@ -1865,7 +1897,10 @@ frame:SetScript("OnEvent", function(_, event, arg, success, difficulty, size, re
         later(false, true)
     elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_MONEY"
         or event == "HEARTHSTONE_BOUND" or event == "UPDATE_EXHAUSTION" then
-        if event == "PLAYER_XP_UPDATE" then trackXP() end
+        if event == "PLAYER_XP_UPDATE" then
+            atlas.xpChanged()
+            trackXP()
+        end
         profile()
     else
         later(event == "UNIT_INVENTORY_CHANGED")

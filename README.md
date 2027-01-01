@@ -15,7 +15,7 @@ Recording starts at login. The addon works on its own and uploads nothing. A sep
 
 ## Install
 
-1. Download [SunderCore-1.12.0.zip](https://github.com/orest3781/SunderCore-Addon/releases/download/v1.12.0/SunderCore-1.12.0.zip) or use a local build. The addon ZIP contains the ready-to-install SunderCore folder.
+1. Download [SunderCore-1.12.1.zip](https://github.com/orest3781/SunderCore-Addon/releases/download/v1.12.1/SunderCore-1.12.1.zip) or use a local build. The addon ZIP contains the ready-to-install SunderCore folder.
 2. Close WoW and extract the ZIP into `_forever_/Interface/AddOns/`. The file path should end in `AddOns/SunderCore/SunderCore.toc`.
 3. Enable **SunderCore** on the character selection screen, enter the world and type `/sundercore` in chat.
 

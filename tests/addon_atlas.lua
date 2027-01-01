@@ -440,6 +440,92 @@ login(false)
 assert(SunderCoreAtlasDB.guid == guid and SunderCoreAtlasDB.generation == 2 and last().seq == 1)
 assert(last().session == clock and last().gap)
 
+-- Forever may clear all three player APIs before /reload or logout.
+do
+    local oldXP, oldCap, oldLevel, oldCombat = UnitXP, UnitXPMax, UnitLevel, InCombatLockdown
+    local xp, cap, shown, combat = 4200, 101000, level, false
+    UnitXP = function() return xp end
+    UnitXPMax = function() return cap end
+    UnitLevel = function() return shown end
+    InCombatLockdown = function() return combat end
+    local function close(expected, kind)
+        xp, cap, shown, combat = nil, nil, nil, false
+        fire("PLAYER_LEAVING_WORLD")
+        local ending = last()
+        fire("PLAYER_LOGOUT")
+        assert(last() == ending and ending.kind == (kind or "checkpoint"))
+        assert(ending.xp == expected and ending.cap == (expected and 101000 or nil))
+    end
+    local function open()
+        advance()
+        xp, cap, shown = 4200, 101000, level
+        login(false)
+        assert(last().kind == "start" and last().xp == xp and last().cap == cap)
+    end
+
+    local still = last()
+    combat = true
+    fire("PLAYER_XP_UPDATE", "player")
+    assert(last() == still)
+    close(4200)
+
+    open()
+    still, xp = last(), 4500
+    advance()
+    assert(last() == still)
+    close(4500)
+
+    open()
+    xp = 4700
+    fire("PLAYER_CAMPING")
+    close(4700, "stop")
+
+    open()
+    xp = 0
+    fire("PLAYER_XP_UPDATE", "player")
+    close(0)
+
+    -- If only part of the live bar survives and it disagrees, don't guess.
+    open()
+    xp, cap, shown = 4500, 101000, nil
+    fire("PLAYER_LEAVING_WORLD")
+    assert(not last().xp and not last().cap)
+    fire("PLAYER_LOGOUT")
+    open()
+    xp, cap, shown = 0, 0, 0
+    fire("PLAYER_LEAVING_WORLD")
+    assert(last().xp == 4200 and last().cap == 101000)
+    fire("PLAYER_LOGOUT")
+
+    -- Unreadable changes invalidate the endpoint, even with a saved profile.
+    for _, bad in ipairs({secret, -1, 101001, "4200"}) do
+        open()
+        xp = bad
+        fire("PLAYER_XP_UPDATE", "player")
+        close(nil)
+    end
+    open()
+    shown = level + 1
+    fire("PLAYER_XP_UPDATE", "player")
+    close(nil)
+    level = level + 1
+    open()
+    fire("PLAYER_LEVEL_UP", level + 1)
+    close(nil)
+    level = level + 1
+
+    open()
+    SlashCmdList.SUNDERCOREATLAS("off")
+    advance()
+    xp, cap = nil, nil
+    SlashCmdList.SUNDERCOREATLAS("on")
+    assert(last().kind == "start" and not last().xp)
+    close(nil)
+    UnitXP, UnitXPMax, UnitLevel, InCombatLockdown = oldXP, oldCap, oldLevel, oldCombat
+    advance()
+    login(false)
+end
+
 -- Simulate rolling back from a newer recorder. The account journal still
 -- works, while no login, event, slash command or logout can replace the ring.
 fire("PLAYER_LOGOUT")
